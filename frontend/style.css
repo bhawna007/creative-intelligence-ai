@@ -1,0 +1,157 @@
+
+/* =====================================
+   CREATIVE INTELLIGENCE AI
+   DARK PREMIUM THEME - VERSION 2.0
+===================================== */
+
+:root {
+    --background: #0B1120;
+    --surface: #141E32;
+    --surface-light: #1B2942;
+    --primary: #6675F5;
+    --secondary: #9B72F5;
+    --text: #F4F6FC;
+    --muted: #98A6BD;
+    --border: rgba(148, 163, 184, 0.16);
+}
+
+/* Main application */
+
+.stApp {
+    background: var(--background);
+    color: var(--text);
+}
+
+[data-testid="stHeader"] {
+    background: transparent;
+}
+
+.block-container {
+    padding-top: 2.5rem;
+    padding-bottom: 3rem;
+    max-width: 1500px;
+}
+
+/* Typography */
+
+h1, h2, h3, h4 {
+    color: var(--text) !important;
+    font-weight: 650 !important;
+    letter-spacing: -0.5px;
+}
+
+p, label, span {
+    color: var(--text);
+}
+
+.stCaption, [data-testid="stCaptionContainer"] {
+    color: var(--muted) !important;
+}
+
+/* Sidebar */
+
+[data-testid="stSidebar"] {
+    background: #10192B;
+    border-right: 1px solid var(--border);
+}
+
+[data-testid="stSidebar"] h1,
+[data-testid="stSidebar"] h2,
+[data-testid="stSidebar"] p {
+    color: var(--text) !important;
+}
+
+/* Metric cards */
+
+[data-testid="stMetric"] {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 14px;
+    padding: 20px;
+    transition: border-color 0.2s ease;
+}
+
+[data-testid="stMetric"]:hover {
+    border-color: var(--primary);
+}
+
+[data-testid="stMetricLabel"] {
+    color: var(--muted) !important;
+}
+
+[data-testid="stMetricValue"] {
+    color: var(--text) !important;
+    font-weight: 700;
+}
+
+/* Buttons */
+
+.stButton > button,
+.stDownloadButton > button {
+    background: linear-gradient(
+        110deg,
+        var(--primary),
+        var(--secondary)
+    );
+    color: white !important;
+    border: none;
+    border-radius: 9px;
+    padding: 0.55rem 1.2rem;
+    font-weight: 600;
+    transition: all 0.2s ease;
+}
+
+.stButton > button:hover,
+.stDownloadButton > button:hover {
+    border: none;
+    filter: brightness(1.12);
+    transform: translateY(-1px);
+}
+
+/* File uploader */
+
+[data-testid="stFileUploader"] {
+    background: var(--surface);
+    border: 1px dashed #5969A8;
+    border-radius: 14px;
+    padding: 16px;
+}
+
+/* Charts and visual containers */
+
+[data-testid="stPlotlyChart"] {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 14px;
+    padding: 12px;
+}
+
+/* Dividers */
+
+hr {
+    border-color: var(--border) !important;
+}
+
+/* Inputs */
+
+.stTextInput input,
+.stSelectbox div[data-baseweb="select"],
+.stTextArea textarea {
+    background: var(--surface) !important;
+    color: var(--text) !important;
+    border-color: var(--border) !important;
+}
+
+/* Alerts */
+
+[data-testid="stAlert"] {
+    border-radius: 10px;
+}
+
+/* Expanders */
+
+[data-testid="stExpander"] {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 12px;
+}
