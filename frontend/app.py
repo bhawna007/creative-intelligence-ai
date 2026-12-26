@@ -528,7 +528,7 @@ def run_creative_upload():
                 caption="Creative Preview",
                 width=360,
             )
-            st.markdown('</div>', unsafe_allow_html=True)
+            st.markdown("</div>", unsafe_allow_html=True)
 
         with details_col:
             panel(
@@ -678,27 +678,6 @@ st.sidebar.markdown(
 # =========================================================
 
 if page == "Overview":
-    # Welcome area
-    welcome_left, welcome_right = st.columns([4, 1])
-    with welcome_left:
-        st.markdown(
-            """
-            <div class="ci-welcome">
-                <div class="ci-welcome-title">Welcome back, <span>Creative Explorer!</span> 👋</div>
-                <div class="ci-welcome-subtitle">
-                    Turn your ad creatives into meaningful visual intelligence.
-                </div>
-            </div>
-            """,
-            unsafe_allow_html=True,
-        )
-    with welcome_right:
-        st.markdown(
-            '<div class="ci-date-pill">◷ &nbsp; Current Analysis</div>',
-            unsafe_allow_html=True,
-        )
-
-    st.markdown('<div class="ci-section-gap"></div>', unsafe_allow_html=True)
 
     # Upload / analyze area. Existing API workflow and session handling are retained.
     run_creative_upload()
@@ -735,21 +714,37 @@ if page == "Overview":
     st.markdown('<div class="ci-section-gap"></div>', unsafe_allow_html=True)
     k1, k2, k3, k4 = st.columns(4, gap="medium")
     with k1:
-        dashboard_kpi("Design Quality", fmt_score(design_score),
-                      "Computer vision score" if result else "Upload a creative to begin",
-                      "◉", "violet")
+        dashboard_kpi(
+            "Design Quality",
+            fmt_score(design_score),
+            "Computer vision score" if result else "Upload a creative to begin",
+            "◉",
+            "violet",
+        )
     with k2:
-        dashboard_kpi("Colour Diversity", fmt_score(colour_score),
-                      "Visual colour analysis" if result else "Awaiting analysis",
-                      "✦", "teal")
+        dashboard_kpi(
+            "Colour Diversity",
+            fmt_score(colour_score),
+            "Visual colour analysis" if result else "Awaiting analysis",
+            "✦",
+            "teal",
+        )
     with k3:
-        dashboard_kpi("Average Saliency", fmt_score(saliency_score, ""),
-                      "Algorithmic visual attention" if result else "Awaiting analysis",
-                      "⌁", "pink")
+        dashboard_kpi(
+            "Average Saliency",
+            fmt_score(saliency_score, ""),
+            "Algorithmic visual attention" if result else "Awaiting analysis",
+            "⌁",
+            "pink",
+        )
     with k4:
-        dashboard_kpi("Campaign CTR", "—",
-                      "Connect campaign click and impression data",
-                      "▥", "amber")
+        dashboard_kpi(
+            "Campaign CTR",
+            "—",
+            "Connect campaign click and impression data",
+            "▥",
+            "amber",
+        )
 
     st.markdown('<div class="ci-section-gap"></div>', unsafe_allow_html=True)
 
@@ -774,14 +769,18 @@ if page == "Overview":
                     st.image(image_bytes, width=360)
                 st.caption(result.get("filename", "Analyzed creative"))
             with score_col:
-                st.markdown('<div class="ci-score-label">Design Score</div>',
-                            unsafe_allow_html=True)
+                st.markdown(
+                    '<div class="ci-score-label">Design Score</div>',
+                    unsafe_allow_html=True,
+                )
                 if design_score is not None:
                     circular_score(design_score)
                     try:
                         score_num = float(design_score)
-                        status = "Excellent" if score_num >= 80 else (
-                            "Good" if score_num >= 60 else "Needs improvement"
+                        status = (
+                            "Excellent"
+                            if score_num >= 80
+                            else ("Good" if score_num >= 60 else "Needs improvement")
                         )
                     except (TypeError, ValueError):
                         status = "Score available"
@@ -815,9 +814,12 @@ if page == "Overview":
                     """,
                     unsafe_allow_html=True,
                 )
-            st.markdown('</div>', unsafe_allow_html=True)
-            if st.button("View Detailed Analysis  →", key="dashboard_detailed_analysis",
-                         use_container_width=True):
+            st.markdown("</div>", unsafe_allow_html=True)
+            if st.button(
+                "View Detailed Analysis  →",
+                key="dashboard_detailed_analysis",
+                use_container_width=True,
+            ):
                 st.session_state["page"] = "Creative Analysis"
                 st.rerun()
         else:
@@ -868,12 +870,14 @@ if page == "Overview":
 
         if chart_values:
             chart_df = pd.DataFrame({"Metric": chart_labels, "Score": chart_values})
-            fig = px.line(chart_df, x="Metric", y="Score", markers=True,
-                          range_y=[0, 100])
+            fig = px.line(
+                chart_df, x="Metric", y="Score", markers=True, range_y=[0, 100]
+            )
             fig.update_traces(
                 line=dict(color="#9255ff", width=3),
-                marker=dict(size=8, color="#b18aff",
-                            line=dict(width=1, color="#ffffff")),
+                marker=dict(
+                    size=8, color="#b18aff", line=dict(width=1, color="#ffffff")
+                ),
                 fill="tozeroy",
                 fillcolor="rgba(125, 69, 255, 0.20)",
                 hovertemplate="%{x}<br>Score: %{y:.1f}/100<extra></extra>",
@@ -885,14 +889,19 @@ if page == "Overview":
                 margin=dict(l=8, r=8, t=15, b=8),
                 height=285,
                 showlegend=False,
-                xaxis=dict(title=None, gridcolor="rgba(100,110,160,.12)",
-                           showline=False),
-                yaxis=dict(title=None, gridcolor="rgba(100,110,160,.18)",
-                           range=[0, 100]),
+                xaxis=dict(
+                    title=None, gridcolor="rgba(100,110,160,.12)", showline=False
+                ),
+                yaxis=dict(
+                    title=None, gridcolor="rgba(100,110,160,.18)", range=[0, 100]
+                ),
             )
-            st.plotly_chart(fig, use_container_width=True,
-                            config={"displayModeBar": False})
-            st.caption("Creative quality scores from the uploaded image — not historical campaign results.")
+            st.plotly_chart(
+                fig, use_container_width=True, config={"displayModeBar": False}
+            )
+            st.caption(
+                "Creative quality scores from the uploaded image — not historical campaign results."
+            )
         else:
             st.markdown(
                 """
@@ -923,8 +932,9 @@ if page == "Overview":
         )
         if result:
             if st.session_state.get("analysis_image_bytes"):
-                st.image(st.session_state["analysis_image_bytes"],
-                         use_container_width=True)
+                st.image(
+                    st.session_state["analysis_image_bytes"], use_container_width=True
+                )
             st.markdown(
                 f'<div class="ci-highlight-name">{result.get("filename", "Current creative")}</div>',
                 unsafe_allow_html=True,
@@ -954,25 +964,36 @@ if page == "Overview":
             if design_score is not None:
                 try:
                     s = float(design_score)
-                    insights.append("Strong overall visual quality." if s >= 80
-                                    else "There is room to improve the overall design score.")
+                    insights.append(
+                        "Strong overall visual quality."
+                        if s >= 80
+                        else "There is room to improve the overall design score."
+                    )
                 except (TypeError, ValueError):
                     pass
             if brightness_score is not None:
                 try:
-                    insights.append("Brightness is relatively low." if float(brightness_score) < 50
-                                    else "Brightness is within the stronger scoring range.")
+                    insights.append(
+                        "Brightness is relatively low."
+                        if float(brightness_score) < 50
+                        else "Brightness is within the stronger scoring range."
+                    )
                 except (TypeError, ValueError):
                     pass
             if colour_score is not None:
                 try:
-                    insights.append("Consider refining the colour palette." if float(colour_score) < 50
-                                    else "Colour diversity is scoring well.")
+                    insights.append(
+                        "Consider refining the colour palette."
+                        if float(colour_score) < 50
+                        else "Colour diversity is scoring well."
+                    )
                 except (TypeError, ValueError):
                     pass
             for insight in insights[:3]:
-                st.markdown(f'<div class="ci-insight-item"><span>✦</span>{insight}</div>',
-                            unsafe_allow_html=True)
+                st.markdown(
+                    f'<div class="ci-insight-item"><span>✦</span>{insight}</div>',
+                    unsafe_allow_html=True,
+                )
             if not insights:
                 st.caption("No additional insights are available for this analysis.")
         else:
@@ -993,25 +1014,40 @@ if page == "Overview":
             """,
             unsafe_allow_html=True,
         )
-        if st.button("Explore Detailed Insights  →",
-                     key="dashboard_explore_insights", use_container_width=True):
+        if st.button(
+            "Explore Detailed Insights  →",
+            key="dashboard_explore_insights",
+            use_container_width=True,
+        ):
             st.session_state["page"] = "Creative Analysis"
             st.rerun()
 
     st.markdown('<div class="ci-section-gap"></div>', unsafe_allow_html=True)
     cta_col, ctr_col = st.columns(2, gap="medium")
     with cta_col:
-        panel("CALL-TO-ACTION", "CTA Intelligence",
-              "CTA text detection and placement analysis are planned capabilities.")
-        if st.button("Open CTA Intelligence", key="open_cta_from_dashboard",
-                     use_container_width=True):
+        panel(
+            "CALL-TO-ACTION",
+            "CTA Intelligence",
+            "CTA text detection and placement analysis are planned capabilities.",
+        )
+        if st.button(
+            "Open CTA Intelligence",
+            key="open_cta_from_dashboard",
+            use_container_width=True,
+        ):
             st.session_state["page"] = "CTA Intelligence"
             st.rerun()
     with ctr_col:
-        panel("CLICK-THROUGH RATE", "CTR Intelligence",
-              "CTR requires actual clicks and impressions from campaign data.")
-        if st.button("Open CTR Intelligence", key="open_ctr_from_dashboard",
-                     use_container_width=True):
+        panel(
+            "CLICK-THROUGH RATE",
+            "CTR Intelligence",
+            "CTR requires actual clicks and impressions from campaign data.",
+        )
+        if st.button(
+            "Open CTR Intelligence",
+            key="open_ctr_from_dashboard",
+            use_container_width=True,
+        ):
             st.session_state["page"] = "CTR Intelligence"
             st.rerun()
 

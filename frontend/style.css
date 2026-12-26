@@ -248,3 +248,125 @@ hr { border-color:var(--border) !important; }
     .ci-kpi-icon { flex-basis:42px; width:42px; height:42px; }
     .ci-progress-row { grid-template-columns:85px 1fr 38px; }
 }
+
+
+/* =========================================
+   DASHBOARD TOP BAR ALIGNMENT
+========================================= */
+
+.ci-top-search {
+    margin-top: 0 !important;
+    min-height: 44px !important;
+    height: 44px !important;
+    display: flex !important;
+    align-items: center !important;
+    box-sizing: border-box !important;
+}
+
+.ci-top-status {
+    margin-top: 0 !important;
+    min-height: 44px !important;
+    height: 44px !important;
+    display: flex !important;
+    align-items: center !important;
+    justify-content: center !important;
+    box-sizing: border-box !important;
+    white-space: nowrap !important;
+}
+
+/* =========================================
+   KPI CARDS — FIX VERTICAL TEXT BREAKING
+========================================= */
+
+.ci-dashboard-kpi {
+    display: flex !important;
+    flex-direction: column !important;
+    align-items: flex-start !important;
+    justify-content: flex-start !important;
+    gap: 12px !important;
+    width: 100% !important;
+    min-width: 0 !important;
+    min-height: 165px !important;
+    height: auto !important;
+    padding: 18px !important;
+    box-sizing: border-box !important;
+    overflow: hidden !important;
+}
+
+.ci-kpi-icon {
+    flex: 0 0 40px !important;
+    width: 40px !important;
+    height: 40px !important;
+    display: flex !important;
+    align-items: center !important;
+    justify-content: center !important;
+}
+
+.ci-kpi-copy {
+    display: flex !important;
+    flex-direction: column !important;
+    width: 100% !important;
+    min-width: 0 !important;
+    gap: 5px !important;
+}
+
+.ci-kpi-label {
+    font-size: 13px !important;
+    line-height: 1.4 !important;
+    white-space: normal !important;
+    word-break: normal !important;
+    overflow-wrap: break-word !important;
+    letter-spacing: normal !important;
+}
+
+.ci-kpi-value {
+    font-size: 25px !important;
+    line-height: 1.25 !important;
+    white-space: nowrap !important;
+}
+
+.ci-kpi-note {
+    font-size: 10px !important;
+    line-height: 1.45 !important;
+    white-space: normal !important;
+    word-break: normal !important;
+    overflow-wrap: break-word !important;
+}
+
+.ci-kpi-spark {
+    display: none !important;
+}
+
+/* =========================================
+   RESPONSIVE KPI LAYOUT
+========================================= */
+
+@media (max-width: 1100px) {
+    .ci-dashboard-kpi {
+        padding: 14px !important;
+    }
+
+    .ci-kpi-label {
+        font-size: 12px !important;
+    }
+
+    .ci-kpi-value {
+        font-size: 22px !important;
+    }
+}
+
+
+/* TOP SEARCH BAR — LOWER POSITION */
+
+.ci-top-search {
+    margin-top: 28px !important;
+    transform: translateY(12px) !important;
+}
+
+/* Keep status aligned with search bar */
+
+.ci-top-status {
+    margin-top: 28px !important;
+    transform: translateY(12px) !important;
+}
+
