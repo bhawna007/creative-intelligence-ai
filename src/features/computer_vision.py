@@ -74,6 +74,8 @@ def detect_cta(image):
             )
 
         logger.info("CTA OCR: Starting Tesseract")
+        logger.info("TESSERACT VERSION: %s", pytesseract.get_tesseract_version())
+        logger.info("TESSERACT PATH: %s", pytesseract.pytesseract.tesseract_cmd)
 
         data = pytesseract.image_to_data(
             gray,
