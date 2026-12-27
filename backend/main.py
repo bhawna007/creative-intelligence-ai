@@ -198,6 +198,12 @@ async def upload_image(file: UploadFile = File(...)):
         # 7. Convert NumPy values into JSON-compatible values
 
         analysis_results = make_json_safe(analysis_results)
+        logger.info(
+            "OCR RESPONSE DEBUG | Text: %r | Confidence: %r | CTA: %r",
+            analysis_results.get("OCR Extracted Text"),
+            analysis_results.get("OCR Confidence"),
+            analysis_results.get("CTA Text"),
+        )
 
         logger.info("Advertisement analysis completed successfully.")
 

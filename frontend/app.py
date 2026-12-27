@@ -1029,11 +1029,14 @@ def render_cta_intelligence():
         st.markdown("### CTA Evaluation")
 
         cta_detected = read_metric(analysis, "CTA Detected")
-
         cta_text = read_metric(analysis, "CTA Text")
-
         cta_count = read_metric(analysis, "CTA Count")
         ocr_confidence = read_metric(analysis, "OCR Confidence")
+        extracted_text = read_metric(analysis, "OCR Extracted Text")
+        cta_error = read_metric(analysis, "CTA Error")
+
+        if cta_error:
+            st.error(f"OCR Error: {cta_error}")
 
         if cta_detected is not None:
 
@@ -1042,12 +1045,13 @@ def render_cta_intelligence():
             else:
                 st.warning("No recognized CTA detected")
 
-            st.write(f"**CTA Count:** {cta_count if cta_count is not None else 0}")
+            st.metric("CTA Count", cta_count if cta_count is not None else 0)
+
             if ocr_confidence is not None:
                 st.metric("OCR Confidence", f"{ocr_confidence:.2f}%")
 
             if isinstance(cta_text, list) and cta_text:
-                st.write("**Detected CTA Phrases:**")
+                st.markdown("**Detected CTA Phrases**")
 
                 for phrase in cta_text:
                     st.write(f"- {phrase}")
@@ -1056,12 +1060,26 @@ def render_cta_intelligence():
                 st.info("No recognized CTA phrases found.")
 
         else:
-            st.info(
+            st.warning(
                 "CTA detection data is unavailable. "
                 "Please analyze the creative again."
             )
 
     st.markdown("---")
+
+    st.markdown("### OCR Text Recognition")
+
+    if extracted_text and str(extracted_text).strip():
+
+        st.text_area(
+            "Text recognized from advertisement",
+            value=str(extracted_text),
+            height=130,
+            disabled=True,
+        )
+
+    else:
+        st.warning("OCR could not extract readable text from this creative.")
 
     st.markdown("---")
 
@@ -1070,21 +1088,12 @@ def render_cta_intelligence():
     cols = st.columns(3)
 
     areas = [
-        (
-            "CTA Detection",
-            "Identify recognized call-to-action phrases using OCR.",
-        ),
-        (
-            "Visual Placement",
-            "Visual positioning analysis is not yet implemented.",
-        ),
-        (
-            "CTA Visibility",
-            "Visibility scoring is not yet implemented.",
-        ),
+        ("CTA Detection", "Recognizes supported CTA phrases using OCR.", "Implemented"),
+        ("Visual Placement", "CTA position and layout analysis.", "Coming Soon"),
+        ("CTA Visibility", "CTA visibility and prominence scoring.", "Coming Soon"),
     ]
 
-    for col, (title, description) in zip(cols, areas):
+    for col, (title, description, status) in zip(cols, areas):
 
         with col:
             st.markdown(
@@ -1092,6 +1101,7 @@ def render_cta_intelligence():
                 <div class="quick-access-card">
                     <h4>{title}</h4>
                     <p>{description}</p>
+                    <small>{status}</small>
                 </div>
                 """,
                 unsafe_allow_html=True,
