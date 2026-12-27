@@ -26,7 +26,9 @@ st.set_page_config(
 BASE_DIR = Path(__file__).resolve().parent
 CSS_PATH = BASE_DIR / "style.css"
 
-API_BASE_URL = os.getenv("API_BASE_URL", "http://127.0.0.1:8000").rstrip("/")
+API_BASE_URL = os.getenv(
+    "API_BASE_URL", "https://creative-intelligence-ai-api.onrender.com"
+).rstrip("/")
 
 UPLOAD_ENDPOINT = f"{API_BASE_URL}/upload-image"
 MAX_FILE_SIZE = 10 * 1024 * 1024
