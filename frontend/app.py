@@ -354,6 +354,15 @@ def render_sidebar():
 
 def render_page_intro(eyebrow, title, description):
 
+    if st.session_state.active_page != "Overview":
+
+        if st.button(
+            "← Back to Dashboard",
+            key=f"back_to_dashboard_{st.session_state.active_page}",
+            type="secondary",
+        ):
+            navigate("Overview")
+
     st.markdown(
         f"""
         <div class="page-intro">
@@ -364,6 +373,24 @@ def render_page_intro(eyebrow, title, description):
         """,
         unsafe_allow_html=True,
     )
+
+    # Current creative context
+    if st.session_state.active_page != "Overview":
+
+        if st.session_state.uploaded_filename:
+
+            status = (
+                "Analysis Completed" if has_current_analysis() else "Analysis Pending"
+            )
+
+            st.caption(
+                f"Active Creative: {st.session_state.uploaded_filename} "
+                f"  |  Status: {status}"
+            )
+
+        else:
+
+            st.caption("No creative selected")
 
 
 # =========================================================
@@ -484,6 +511,106 @@ def render_quality_chart(analysis):
 
 
 # =========================================================
+# AI-POWERED CREATIVE INSIGHTS
+# =========================================================
+
+
+def render_creative_insights(analysis):
+
+    st.markdown("---")
+    st.markdown("## AI Creative Insights")
+
+    st.caption("Evidence-based observations from the current creative analysis.")
+
+    definitions = [
+        (
+            "Design Score",
+            "Updated Design Score",
+            "Design Score",
+            "Overall visual design evaluation.",
+        ),
+        ("Average Saliency", "Average Saliency Score", "Visual attention measurement."),
+        (
+            "Colour Diversity",
+            "Colour Diversity Score",
+            "Measures colour variation in the creative.",
+        ),
+        (
+            "Brightness",
+            "Brightness Score",
+            "Measures the image brightness characteristics.",
+        ),
+        ("Contrast", "Contrast Score", "Measures differences in visual intensity."),
+    ]
+
+    available_metrics = []
+
+    for item in definitions:
+
+        label = item[0]
+        keys = item[1:-1]
+        description = item[-1]
+
+        value = safe_float(read_metric(analysis, *keys))
+
+        if value is not None:
+            available_metrics.append((label, value, description))
+
+    if not available_metrics:
+        st.info("No analysis metrics are available.")
+        return
+
+    # Metric overview
+    columns = st.columns(3)
+
+    for index, (label, value, description) in enumerate(available_metrics):
+
+        with columns[index % 3]:
+
+            st.metric(label=label, value=f"{value:.2f}")
+
+            st.caption(description)
+
+    # Evidence-based review points
+    st.markdown("### Creative Optimization Checklist")
+
+    recommendations = [
+        (
+            "CTA Visibility",
+            "Check whether the call-to-action is easy to locate " "and read.",
+        ),
+        (
+            "Visual Hierarchy",
+            "Ensure the main message and primary visual element "
+            "are immediately noticeable.",
+        ),
+        (
+            "Colour Consistency",
+            "Review whether the colour palette supports the "
+            "advertisement's message and brand identity.",
+        ),
+        ("Readability", "Check text readability across different screen sizes."),
+    ]
+
+    for title, description in recommendations:
+
+        st.markdown(
+            f"""
+            <div class="quick-access-card">
+                <h4>{title}</h4>
+                <p>{description}</p>
+            </div>
+            """,
+            unsafe_allow_html=True,
+        )
+
+    st.caption(
+        "Note: Checklist items are review suggestions, not "
+        "measured predictions of campaign performance."
+    )
+
+
+# =========================================================
 # 8. IMAGE UPLOAD PANEL
 # =========================================================
 
@@ -491,7 +618,6 @@ def render_quality_chart(analysis):
 def render_upload_panel():
 
     st.markdown("### Upload Your Advertisement")
-
     st.caption("Upload a creative to start AI-powered analysis.")
 
     uploaded_file = st.file_uploader(
@@ -500,63 +626,106 @@ def render_upload_panel():
         key="main_creative_uploader",
     )
 
-    if uploaded_file is None:
+    # -----------------------------------------------------
+    # NEW UPLOAD OR RESTORE PREVIOUSLY SAVED IMAGE
+    # -----------------------------------------------------
 
-        st.markdown(
-            """
-            <div class="upload-empty">
-                <div class="upload-icon">↑</div>
-                <h3>Upload your creative</h3>
-                <p>JPG, JPEG, PNG or WEBP · Maximum 10 MB</p>
-            </div>
-            """,
-            unsafe_allow_html=True,
-        )
+    if uploaded_file is not None:
 
-        return
+        image_bytes = uploaded_file.getvalue()
+        filename = uploaded_file.name
 
-    image_bytes = uploaded_file.getvalue()
+        if not image_bytes:
+            st.error("Uploaded file is empty.")
+            return
 
-    if len(image_bytes) > MAX_FILE_SIZE:
-        st.error("Image exceeds the 10 MB limit.")
-        return
+        if len(image_bytes) > MAX_FILE_SIZE:
+            st.error("Image exceeds the 10 MB limit.")
+            return
 
-    current_hash = hashlib.sha256(image_bytes).hexdigest()
+        current_hash = hashlib.sha256(image_bytes).hexdigest()
 
-    if current_hash != st.session_state.uploaded_file_hash:
+        if current_hash != st.session_state.uploaded_file_hash:
 
-        st.session_state.analysis_result = None
-        st.session_state.analysis_file_hash = None
-        st.session_state.analysis_error = None
+            st.session_state.analysis_result = None
+            st.session_state.analysis_file_hash = None
+            st.session_state.analysis_error = None
 
-        st.session_state.uploaded_file_hash = current_hash
-        st.session_state.uploaded_image_bytes = image_bytes
-        st.session_state.uploaded_filename = uploaded_file.name
+            st.session_state.uploaded_file_hash = current_hash
+            st.session_state.uploaded_image_bytes = image_bytes
+            st.session_state.uploaded_filename = filename
+
+    else:
+
+        # Restore image from session state after navigation
+        image_bytes = st.session_state.uploaded_image_bytes
+        filename = st.session_state.uploaded_filename
+
+        if not image_bytes:
+            st.markdown(
+                """
+                <div class="upload-empty">
+                    <div class="upload-icon">↑</div>
+                    <h3>Upload your creative</h3>
+                    <p>JPG, JPEG, PNG or WEBP · Maximum 10 MB</p>
+                </div>
+                """,
+                unsafe_allow_html=True,
+            )
+            return
+
+    # -----------------------------------------------------
+    # DISPLAY CURRENT CREATIVE
+    # -----------------------------------------------------
 
     image_col, details_col = st.columns([1.2, 1], gap="large")
 
     with image_col:
-
         st.image(image_bytes, use_container_width=True)
 
     with details_col:
 
         st.markdown("#### File Information")
 
-        st.write(f"**Filename:** {uploaded_file.name}")
-
+        st.write(f"**Filename:** {filename}")
         st.write(f"**Size:** {len(image_bytes) / (1024 * 1024):.2f} MB")
+        st.write(f"**Format:** {filename.rsplit('.', 1)[-1].upper()}")
 
-        st.write(f"**Format:** {uploaded_file.name.rsplit('.', 1)[-1].upper()}")
+        if has_current_analysis():
 
-        if st.button(
-            "Analyze Creative",
-            key="main_analyze_button",
-            type="primary",
-            use_container_width=True,
-        ):
+            st.success("Analysis completed · Results preserved")
 
-            handle_uploaded_file(uploaded_file)
+        else:
+
+            if st.button(
+                "Analyze Creative",
+                key="main_analyze_button",
+                type="primary",
+                use_container_width=True,
+            ):
+
+                try:
+
+                    with st.spinner("Analyzing your creative..."):
+
+                        result = analyze_image(image_bytes, filename)
+
+                    st.session_state.analysis_result = result
+                    st.session_state.analysis_file_hash = (
+                        st.session_state.uploaded_file_hash
+                    )
+                    st.session_state.analysis_error = None
+
+                    st.success("Creative analysis completed!")
+                    st.rerun()
+
+                except Exception as error:
+
+                    st.session_state.analysis_result = None
+                    st.session_state.analysis_file_hash = None
+                    st.session_state.analysis_error = str(error)
+
+                    st.error(str(error))
 
     if st.session_state.analysis_error:
         st.error(st.session_state.analysis_error)
@@ -688,6 +857,7 @@ def render_overview():
         st.markdown("### Visual Quality Metrics")
 
         render_quality_chart(analysis)
+        render_creative_insights(analysis)
 
         metric_definitions = [
             ("Brightness", "Brightness Score"),
@@ -1086,9 +1256,6 @@ def render_explainable_ai():
             "in the current backend response."
         )
 
-    with st.expander("View Complete Backend Response"):
-        st.json(result)
-
 
 # =========================================================
 # 14. BATCH ANALYSIS
@@ -1398,9 +1565,6 @@ def render_reports():
     except Exception as error:
 
         st.error(f"PDF generation failed: {error}")
-
-    with st.expander("View Complete Analysis Data"):
-        st.json(result)
 
 
 # =========================================================
