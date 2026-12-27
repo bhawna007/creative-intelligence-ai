@@ -28,7 +28,7 @@ Analyzes advertisement images using:
 
 
 def detect_cta(image):
-    """Detect CTA phrases using optimized OCR with a timeout."""
+    """Lightweight CTA detection using a single OCR pass."""
 
     cta_keywords = [
         "buy now",
@@ -54,14 +54,12 @@ def detect_cta(image):
     ]
 
     try:
-        logger.info("CTA OCR: Preparing image")
+        logger.info("CTA OCR: Preparing lightweight image")
 
         gray = cv2.cvtColor(image, cv2.COLOR_BGR2GRAY)
 
         height, width = gray.shape
-
-        # Limit image size to reduce OCR processing time
-        max_dimension = 1400
+        max_dimension = 900
         scale = min(1.0, max_dimension / max(height, width))
 
         if scale < 1.0:
@@ -73,19 +71,18 @@ def detect_cta(image):
                 interpolation=cv2.INTER_AREA,
             )
 
-        logger.info("CTA OCR: Starting Tesseract")
-        logger.info("TESSERACT VERSION: %s", pytesseract.get_tesseract_version())
-        logger.info("TESSERACT PATH: %s", pytesseract.pytesseract.tesseract_cmd)
+        # Improve text contrast
+        gray = cv2.equalizeHist(gray)
+
+        logger.info("CTA OCR: Running single lightweight pass")
 
         data = pytesseract.image_to_data(
             gray,
             lang="eng",
-            config="--oem 3 --psm 11",
+            config="--oem 1 --psm 11",
             output_type=pytesseract.Output.DICT,
-            timeout=12,
+            timeout=25,
         )
-
-        logger.info("CTA OCR: Tesseract completed")
 
         words = []
         confidences = []
@@ -114,7 +111,11 @@ def detect_cta(image):
             if re.search(r"\b" + re.escape(keyword) + r"\b", normalized_text)
         ]
 
-        logger.info("CTA OCR completed. Detected CTAs: %s", detected_ctas)
+        logger.info(
+            "CTA OCR completed. Text: %s | CTAs: %s",
+            extracted_text[:200],
+            detected_ctas,
+        )
 
         return {
             "CTA Detected": bool(detected_ctas),
@@ -125,7 +126,6 @@ def detect_cta(image):
         }
 
     except Exception as error:
-
         logger.exception("CTA OCR failed: %s", error)
 
         return {
