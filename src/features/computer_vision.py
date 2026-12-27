@@ -1,4 +1,5 @@
 import re
+from venv import logger
 import cv2
 import numpy as np
 import pandas as pd
@@ -223,7 +224,13 @@ def analyze_advertisement(image):
     if image is None:
         raise ValueError("Invalid image. Please provide a valid advertisement image.")
 
+    logger.info("ANALYSIS STAGE 1: Starting design score calculation")
+
     results = calculate_design_score(image)
+
+    logger.info("ANALYSIS STAGE 1: Design score completed")
+
+    logger.info("ANALYSIS STAGE 2: Starting colour diversity")
 
     diversity = calculate_color_diversity(image)
     results["Colour Diversity Score"] = float(diversity)
@@ -237,11 +244,23 @@ def analyze_advertisement(image):
 
     results["Updated Design Score"] = float(round(float(updated_score), 2))
 
-    results.update(calculate_saliency(image))
+    logger.info("ANALYSIS STAGE 2: Colour diversity completed")
 
-    # CTA Detection using OCR
+    logger.info("ANALYSIS STAGE 3: Starting saliency detection")
+
+    saliency_results = calculate_saliency(image)
+    results.update(saliency_results)
+
+    logger.info("ANALYSIS STAGE 3: Saliency detection completed")
+
+    logger.info("ANALYSIS STAGE 4: Starting CTA OCR detection")
+
     cta_results = detect_cta(image)
     results.update(cta_results)
+
+    logger.info("ANALYSIS STAGE 4: CTA OCR detection completed")
+
+    logger.info("ALL ANALYSIS STAGES COMPLETED SUCCESSFULLY")
 
     return results
 
