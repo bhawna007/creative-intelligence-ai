@@ -28,9 +28,7 @@ Analyzes advertisement images using:
 
 
 def detect_cta(image):
-    """
-    Detect CTA phrases using OCR and calculate OCR confidence.
-    """
+    """Detect CTA phrases using optimized OCR with a timeout."""
 
     cta_keywords = [
         "buy now",
@@ -56,79 +54,65 @@ def detect_cta(image):
     ]
 
     try:
+        logger.info("CTA OCR: Preparing image")
+
         gray = cv2.cvtColor(image, cv2.COLOR_BGR2GRAY)
 
-        gray = cv2.resize(gray, None, fx=2, fy=2, interpolation=cv2.INTER_CUBIC)
+        height, width = gray.shape
 
-        clahe = cv2.createCLAHE(clipLimit=2.0, tileGridSize=(8, 8))
+        # Limit image size to reduce OCR processing time
+        max_dimension = 1400
+        scale = min(1.0, max_dimension / max(height, width))
 
-        enhanced = clahe.apply(gray)
+        if scale < 1.0:
+            gray = cv2.resize(
+                gray,
+                None,
+                fx=scale,
+                fy=scale,
+                interpolation=cv2.INTER_AREA,
+            )
 
-        _, otsu = cv2.threshold(enhanced, 0, 255, cv2.THRESH_BINARY + cv2.THRESH_OTSU)
+        logger.info("CTA OCR: Starting Tesseract")
 
-        adaptive = cv2.adaptiveThreshold(
-            enhanced, 255, cv2.ADAPTIVE_THRESH_GAUSSIAN_C, cv2.THRESH_BINARY, 31, 11
+        data = pytesseract.image_to_data(
+            gray,
+            lang="eng",
+            config="--oem 3 --psm 11",
+            output_type=pytesseract.Output.DICT,
+            timeout=12,
         )
 
-        ocr_candidates = []
+        logger.info("CTA OCR: Tesseract completed")
 
-        for processed_image in [gray, enhanced, otsu, adaptive]:
+        words = []
+        confidences = []
 
-            for psm in [6, 11, 12]:
+        for word, confidence in zip(data["text"], data["conf"]):
+            word = word.strip()
 
-                data = pytesseract.image_to_data(
-                    processed_image,
-                    lang="eng",
-                    config=f"--oem 3 --psm {psm}",
-                    output_type=pytesseract.Output.DICT,
-                )
+            try:
+                confidence = float(confidence)
+            except (ValueError, TypeError):
+                continue
 
-                words = []
-                confidences = []
+            if word and confidence > 0:
+                words.append(word)
+                confidences.append(confidence)
 
-                for word, confidence in zip(data["text"], data["conf"]):
-                    word = word.strip()
+        extracted_text = " ".join(words).strip()
 
-                    try:
-                        confidence = float(confidence)
-                    except (ValueError, TypeError):
-                        continue
+        ocr_confidence = sum(confidences) / len(confidences) if confidences else 0.0
 
-                    if word and confidence > 0:
-                        words.append(word)
-                        confidences.append(confidence)
-
-                extracted = " ".join(words).strip()
-
-                if extracted:
-                    avg_confidence = sum(confidences) / len(confidences)
-
-                    ocr_candidates.append((extracted, avg_confidence))
-
-        if ocr_candidates:
-            extracted_text, ocr_confidence = max(
-                ocr_candidates,
-                key=lambda item: (
-                    item[1] * 0.7
-                    + min(len(item[0]), 300) * 0.1
-                    + len(item[0].split()) * 2
-                ),
-            )
-        else:
-            extracted_text = ""
-            ocr_confidence = 0.0
-
-        print("DEBUG OCR EXTRACTED:", repr(extracted_text))
-        print("DEBUG OCR CANDIDATES:", ocr_candidates)
-        all_ocr_text = " ".join(candidate[0] for candidate in ocr_candidates)
-
-        normalized_text = re.sub(r"\s+", " ", all_ocr_text.lower()).strip()
+        normalized_text = re.sub(r"\s+", " ", extracted_text.lower()).strip()
 
         detected_ctas = [
             keyword
             for keyword in cta_keywords
             if re.search(r"\b" + re.escape(keyword) + r"\b", normalized_text)
         ]
+
+        logger.info("CTA OCR completed. Detected CTAs: %s", detected_ctas)
 
         return {
             "CTA Detected": bool(detected_ctas),
@@ -139,6 +123,9 @@ def detect_cta(image):
         }
 
     except Exception as error:
+
+        logger.exception("CTA OCR failed: %s", error)
+
         return {
             "CTA Detected": False,
             "CTA Text": [],
