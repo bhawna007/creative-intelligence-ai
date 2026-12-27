@@ -1,9 +1,11 @@
-
+import re
 import cv2
 import numpy as np
 import pandas as pd
 from sklearn.cluster import KMeans
+import pytesseract
 
+pytesseract.pytesseract.tesseract_cmd = r"C:\Program Files\Tesseract-OCR\tesseract.exe"
 """
 Computer Vision Module
 ----------------------
@@ -13,6 +15,129 @@ Analyzes advertisement images using:
 3. Saliency detection
 4. Combined design intelligence metrics
 """
+
+
+def detect_cta(image):
+    """
+    Detect CTA phrases using OCR and calculate OCR confidence.
+    """
+
+    cta_keywords = [
+        "buy now",
+        "shop now",
+        "order now",
+        "learn more",
+        "sign up",
+        "subscribe",
+        "download",
+        "get started",
+        "book now",
+        "contact us",
+        "register now",
+        "apply now",
+        "try now",
+        "know more",
+        "discover more",
+        "visit us",
+        "call now",
+        "get offer",
+        "claim offer",
+        "limited offer",
+    ]
+
+    try:
+        gray = cv2.cvtColor(image, cv2.COLOR_BGR2GRAY)
+
+        gray = cv2.resize(gray, None, fx=2, fy=2, interpolation=cv2.INTER_CUBIC)
+
+        clahe = cv2.createCLAHE(clipLimit=2.0, tileGridSize=(8, 8))
+
+        enhanced = clahe.apply(gray)
+
+        _, otsu = cv2.threshold(enhanced, 0, 255, cv2.THRESH_BINARY + cv2.THRESH_OTSU)
+
+        adaptive = cv2.adaptiveThreshold(
+            enhanced, 255, cv2.ADAPTIVE_THRESH_GAUSSIAN_C, cv2.THRESH_BINARY, 31, 11
+        )
+
+        ocr_candidates = []
+
+        for processed_image in [gray, enhanced, otsu, adaptive]:
+
+            for psm in [6, 11, 12]:
+
+                data = pytesseract.image_to_data(
+                    processed_image,
+                    lang="eng",
+                    config=f"--oem 3 --psm {psm}",
+                    output_type=pytesseract.Output.DICT,
+                )
+
+                words = []
+                confidences = []
+
+                for word, confidence in zip(data["text"], data["conf"]):
+                    word = word.strip()
+
+                    try:
+                        confidence = float(confidence)
+                    except (ValueError, TypeError):
+                        continue
+
+                    if word and confidence > 0:
+                        words.append(word)
+                        confidences.append(confidence)
+
+                extracted = " ".join(words).strip()
+
+                if extracted:
+                    avg_confidence = sum(confidences) / len(confidences)
+
+                    ocr_candidates.append((extracted, avg_confidence))
+
+        if ocr_candidates:
+            extracted_text, ocr_confidence = max(
+                ocr_candidates,
+                key=lambda item: (
+                    item[1] * 0.7
+                    + min(len(item[0]), 300) * 0.1
+                    + len(item[0].split()) * 2
+                ),
+            )
+        else:
+            extracted_text = ""
+            ocr_confidence = 0.0
+
+        print("DEBUG OCR EXTRACTED:", repr(extracted_text))
+        print("DEBUG OCR CANDIDATES:", ocr_candidates)
+        all_ocr_text = " ".join(candidate[0] for candidate in ocr_candidates)
+
+        normalized_text = re.sub(r"\s+", " ", all_ocr_text.lower()).strip()
+
+        detected_ctas = [
+            keyword
+            for keyword in cta_keywords
+            if re.search(r"\b" + re.escape(keyword) + r"\b", normalized_text)
+        ]
+
+        return {
+            "CTA Detected": bool(detected_ctas),
+            "CTA Text": detected_ctas,
+            "CTA Count": len(detected_ctas),
+            "OCR Extracted Text": extracted_text,
+            "OCR Confidence": round(ocr_confidence, 2),
+        }
+
+    except Exception as error:
+        return {
+            "CTA Detected": False,
+            "CTA Text": [],
+            "CTA Count": 0,
+            "OCR Extracted Text": "",
+            "OCR Confidence": 0.0,
+            "CTA Error": str(error),
+        }
+
 
 def calculate_design_score(image):
     """Calculate heuristic brightness, contrast and resolution scores."""
@@ -25,27 +150,21 @@ def calculate_design_score(image):
     contrast = np.std(gray)
     resolution = width * height
 
-    brightness_score = max(
-        0, 100 - abs(brightness - 140) * 0.7
-    )
+    brightness_score = max(0, 100 - abs(brightness - 140) * 0.7)
 
     contrast_score = min(100, contrast * 1.5)
 
-    resolution_score = min(
-        100, (resolution / (1080 * 1920)) * 100
-    )
+    resolution_score = min(100, (resolution / (1080 * 1920)) * 100)
 
     final_score = (
-        brightness_score * 0.35
-        + contrast_score * 0.35
-        + resolution_score * 0.30
+        brightness_score * 0.35 + contrast_score * 0.35 + resolution_score * 0.30
     )
 
     return {
         "Brightness Score": float(round(brightness_score, 2)),
         "Contrast Score": float(round(contrast_score, 2)),
         "Resolution Score": float(round(resolution_score, 2)),
-        "Design Score": float(round(final_score, 2))
+        "Design Score": float(round(final_score, 2)),
     }
 
 
@@ -57,11 +176,7 @@ def calculate_color_diversity(image):
 
     pixels = resized.reshape(-1, 3)
 
-    kmeans = KMeans(
-        n_clusters=5,
-        random_state=42,
-        n_init=10
-    )
+    kmeans = KMeans(n_clusters=5, random_state=42, n_init=10)
 
     labels = kmeans.fit_predict(pixels)
 
@@ -69,9 +184,7 @@ def calculate_color_diversity(image):
     percentages = counts / len(labels) * 100
     probabilities = percentages / 100
 
-    entropy = -np.sum(
-        probabilities * np.log2(probabilities + 1e-10)
-    )
+    entropy = -np.sum(probabilities * np.log2(probabilities + 1e-10))
 
     diversity_score = (entropy / np.log2(5)) * 100
 
@@ -89,14 +202,15 @@ def calculate_saliency(image):
         raise RuntimeError("Saliency detection failed.")
 
     return {
-    "Average Saliency Score": float(round(float(np.mean(saliency_map) * 100), 2)),
-    "Maximum Saliency": float(round(float(np.max(saliency_map)), 4)),
-    "Minimum Saliency": float(round(float(np.min(saliency_map)), 4))
+        "Average Saliency Score": round(float(np.mean(saliency_map) * 100), 2),
+        "Maximum Saliency": round(float(np.max(saliency_map) * 100), 2),
+        "Minimum Saliency": round(float(np.min(saliency_map) * 100), 2),
     }
 
 
 def analyze_advertisement(image):
-    """Generate a consolidated heuristic and saliency report."""
+    """Generate a consolidated advertisement analysis report."""
+
     if image is None:
         raise ValueError("Invalid image. Please provide a valid advertisement image.")
 
@@ -116,7 +230,12 @@ def analyze_advertisement(image):
 
     results.update(calculate_saliency(image))
 
+    # CTA Detection using OCR
+    cta_results = detect_cta(image)
+    results.update(cta_results)
+
     return results
+
 
 def analyze_multiple_ads(images):
     """
@@ -150,9 +269,7 @@ def analyze_multiple_ads(images):
 
         # Validate individual image
         if image is None:
-            raise ValueError(
-                f"Invalid image in category: {category}"
-            )
+            raise ValueError(f"Invalid image in category: {category}")
 
         # Perform computer vision analysis
         analysis = analyze_advertisement(image)

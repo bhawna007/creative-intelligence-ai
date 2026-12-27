@@ -4,6 +4,8 @@ import mimetypes
 from pathlib import Path
 from datetime import datetime
 from io import BytesIO
+import numpy as np
+import re
 
 import requests
 import streamlit as st
@@ -24,9 +26,7 @@ st.set_page_config(
 BASE_DIR = Path(__file__).resolve().parent
 CSS_PATH = BASE_DIR / "style.css"
 
-API_BASE_URL = os.getenv(
-    "API_BASE_URL", "https://creative-intelligence-ai-api.onrender.com"
-).rstrip("/")
+API_BASE_URL = os.getenv("API_BASE_URL", "http://127.0.0.1:8000").rstrip("/")
 
 UPLOAD_ENDPOINT = f"{API_BASE_URL}/upload-image"
 MAX_FILE_SIZE = 10 * 1024 * 1024
@@ -488,17 +488,40 @@ def render_quality_chart(analysis):
             orientation="h",
             text=[f"{v:.2f}" for v in values],
             textposition="auto",
+            insidetextanchor="middle",
         )
     )
 
     fig.update_layout(
+        yaxis=dict(
+            tickangle=0,
+            automargin=True,
+        ),
+        xaxis=dict(
+            title="Score",
+            range=[0, 100],
+        ),
+    )
+
+    fig.update_layout(
         height=300,
-        margin=dict(l=10, r=10, t=15, b=10),
+        margin=dict(l=130, r=20, t=15, b=35),
         paper_bgcolor="rgba(0,0,0,0)",
         plot_bgcolor="rgba(0,0,0,0)",
         font=dict(color="#cbd5e1"),
-        xaxis=dict(showgrid=True, gridcolor="rgba(148,163,184,0.12)"),
-        yaxis=dict(autorange="reversed"),
+        xaxis=dict(
+            showgrid=True,
+            gridcolor="rgba(148,163,184,0.12)",
+            title="Score",
+            range=[0, 100],
+            tickangle=0,
+        ),
+        yaxis=dict(
+            autorange="reversed",
+            tickangle=0,
+            automargin=True,
+            tickfont=dict(size=12),
+        ),
         showlegend=False,
     )
 
@@ -561,15 +584,22 @@ def render_creative_insights(analysis):
         return
 
     # Metric overview
-    columns = st.columns(3)
+    columns = st.columns(3, gap="medium")
 
     for index, (label, value, description) in enumerate(available_metrics):
 
         with columns[index % 3]:
 
-            st.metric(label=label, value=f"{value:.2f}")
-
-            st.caption(description)
+            st.markdown(
+                f"""
+                <div class="quick-access-card">
+                    <p class="performance-label">{label}</p>
+                    <h2 class="performance-value">{value:.2f}</h2>
+                    <p class="performance-description">{description}</p>
+                </div>
+                """,
+                unsafe_allow_html=True,
+            )
 
     # Evidence-based review points
     st.markdown("### Creative Optimization Checklist")
@@ -592,17 +622,21 @@ def render_creative_insights(analysis):
         ("Readability", "Check text readability across different screen sizes."),
     ]
 
-    for title, description in recommendations:
+    recommendation_columns = st.columns(2, gap="medium")
 
-        st.markdown(
-            f"""
-            <div class="quick-access-card">
-                <h4>{title}</h4>
-                <p>{description}</p>
-            </div>
-            """,
-            unsafe_allow_html=True,
-        )
+    for index, (title, description) in enumerate(recommendations):
+
+        with recommendation_columns[index % 2]:
+
+            st.markdown(
+                f"""
+                <div class="quick-access-card">
+                    <h4>{title}</h4>
+                    <p>{description}</p>
+                </div>
+                """,
+                unsafe_allow_html=True,
+            )
 
     st.caption(
         "Note: Checklist items are review suggestions, not "
@@ -745,6 +779,9 @@ def render_overview():
     )
 
     analysis = get_analysis_data() if has_current_analysis() else {}
+    analysis_ready = has_current_analysis()
+
+    status_label = "Analysis Ready" if analysis_ready else "Awaiting Creative"
 
     design_score = read_metric(analysis, "Updated Design Score", "Design Score")
     saliency = read_metric(analysis, "Average Saliency Score")
@@ -756,7 +793,7 @@ def render_overview():
     # =====================================================
 
     st.markdown(
-        """
+        f"""
         <div class="performance-header">
             <div>
                 <div class="performance-eyebrow">ANALYTICS CENTER</div>
@@ -765,7 +802,7 @@ def render_overview():
             </div>
             <div class="performance-status">
                 <span class="status-dot"></span>
-                Creative Insights
+                {status_label}
             </div>
         </div>
         """,
@@ -775,10 +812,34 @@ def render_overview():
     performance_columns = st.columns(4, gap="medium")
 
     performance_metrics = [
-        ("DESIGN SCORE", design_score, "Overall creative quality", "◈", "purple"),
-        ("AVERAGE SALIENCY", saliency, "Visual attention strength", "◎", "blue"),
-        ("COLOUR DIVERSITY", colour, "Colour variation", "◉", "pink"),
-        ("RESOLUTION SCORE", resolution, "Image quality indicator", "▧", "cyan"),
+        (
+            "DESIGN SCORE",
+            metric_text(design_score) if analysis_ready else "Awaiting",
+            "Overall creative quality",
+            "◈",
+            "purple",
+        ),
+        (
+            "AVERAGE SALIENCY",
+            metric_text(saliency) if analysis_ready else "Awaiting",
+            "Visual attention strength",
+            "◎",
+            "blue",
+        ),
+        (
+            "COLOUR DIVERSITY",
+            metric_text(colour) if analysis_ready else "Awaiting",
+            "Colour variation",
+            "◉",
+            "pink",
+        ),
+        (
+            "RESOLUTION SCORE",
+            metric_text(resolution) if analysis_ready else "Awaiting",
+            "Image quality indicator",
+            "▧",
+            "cyan",
+        ),
     ]
 
     for column, (label, value, description, icon, accent) in zip(
@@ -792,7 +853,7 @@ def render_overview():
                         <span class="performance-icon">{icon}</span>
                         <span class="performance-label">{label}</span>
                     </div>
-                    <div class="performance-value">{metric_text(value)}</div>
+                    <div class="performance-value">{value}</div>
                     <div class="performance-description">{description}</div>
                     <div class="performance-card-line"></div>
                 </div>
@@ -825,6 +886,7 @@ def render_overview():
 
         st.markdown("---")
         st.markdown("## Analysis Results")
+        st.caption(f"Completed analysis for: {st.session_state.uploaded_filename}")
 
         image_col, score_col = st.columns(
             [1.1, 1],
@@ -833,7 +895,7 @@ def render_overview():
 
         with image_col:
 
-            st.markdown("### Advertisement Preview")
+            st.markdown("### Creative Preview")
 
             st.image(
                 st.session_state.uploaded_image_bytes,
@@ -844,7 +906,7 @@ def render_overview():
 
         with score_col:
 
-            st.markdown("### Design Evaluation")
+            st.markdown("### Visual Design Score")
 
             render_score_gauge(
                 read_metric(
@@ -893,9 +955,18 @@ def render_overview():
     st.markdown("## Intelligence Modules")
 
     modules = [
-        ("CTA Intelligence", "Explore call-to-action elements."),
-        ("CTR Intelligence", "Explore click-through indicators."),
-        ("Campaign Performance", "Review campaign metrics."),
+        (
+            "CTA Intelligence",
+            "Evaluate call-to-action visibility, placement and readability.",
+        ),
+        (
+            "CTR Intelligence",
+            "Explore click-through and visual engagement indicators.",
+        ),
+        (
+            "Campaign Performance",
+            "Review advertising metrics and campaign-level data.",
+        ),
     ]
 
     module_columns = st.columns(3)
@@ -907,7 +978,7 @@ def render_overview():
             st.markdown(
                 f"""
                 <div class="quick-access-card">
-                    <h4>{page}</h4>
+                    <h4>Explore {page}</h4>
                     <p>{description}</p>
                 </div>
                 """,
@@ -949,34 +1020,46 @@ def render_cta_intelligence():
     image_col, data_col = st.columns(2, gap="large")
 
     with image_col:
-
         st.image(st.session_state.uploaded_image_bytes, use_container_width=True)
 
     with data_col:
 
         st.markdown("### CTA Evaluation")
 
-        fields = [
-            ("CTA Text", "CTA Text", "Call To Action Text"),
-            ("CTA Presence", "CTA Presence", "CTA Detected"),
-            ("CTA Score", "CTA Score", "CTA Effectiveness Score"),
-            ("CTA Position", "CTA Position", "CTA Location"),
-            ("CTA Visibility", "CTA Visibility", "CTA Visibility Score"),
-        ]
+        cta_detected = read_metric(analysis, "CTA Detected")
 
-        available = False
+        cta_text = read_metric(analysis, "CTA Text")
 
-        for label, *keys in fields:
+        cta_count = read_metric(analysis, "CTA Count")
+        ocr_confidence = read_metric(analysis, "OCR Confidence")
 
-            value = read_metric(analysis, *keys)
+        if cta_detected is not None:
 
-            if value is not None:
-                available = True
-                st.write(f"**{label}:** {value}")
+            if cta_detected:
+                st.success("CTA Detected")
+            else:
+                st.warning("No recognized CTA detected")
 
-        if not available:
+            st.write(f"**CTA Count:** {cta_count if cta_count is not None else 0}")
+            if ocr_confidence is not None:
+                st.metric("OCR Confidence", f"{ocr_confidence:.2f}%")
 
-            st.info("CTA data is not included in the current backend response.")
+            if isinstance(cta_text, list) and cta_text:
+                st.write("**Detected CTA Phrases:**")
+
+                for phrase in cta_text:
+                    st.write(f"- {phrase}")
+
+            else:
+                st.info("No recognized CTA phrases found.")
+
+        else:
+            st.info(
+                "CTA detection data is unavailable. "
+                "Please analyze the creative again."
+            )
+
+    st.markdown("---")
 
     st.markdown("---")
 
@@ -985,9 +1068,18 @@ def render_cta_intelligence():
     cols = st.columns(3)
 
     areas = [
-        ("CTA Detection", "Identify visible call-to-action elements."),
-        ("Visual Placement", "Evaluate CTA position."),
-        ("CTA Visibility", "Understand prominence and readability."),
+        (
+            "CTA Detection",
+            "Identify recognized call-to-action phrases using OCR.",
+        ),
+        (
+            "Visual Placement",
+            "Visual positioning analysis is not yet implemented.",
+        ),
+        (
+            "CTA Visibility",
+            "Visibility scoring is not yet implemented.",
+        ),
     ]
 
     for col, (title, description) in zip(cols, areas):
@@ -1031,54 +1123,85 @@ def render_ctr_intelligence():
     image_col, metrics_col = st.columns(2, gap="large")
 
     with image_col:
-
         st.image(st.session_state.uploaded_image_bytes, use_container_width=True)
 
     with metrics_col:
 
         st.markdown("### CTR Performance Indicators")
 
-        definitions = [
-            ("Predicted CTR", "Predicted CTR", "CTR Prediction"),
-            ("Actual CTR", "Actual CTR", "Click Through Rate"),
-            ("Impressions", "Impressions"),
-            ("Clicks", "Clicks"),
-        ]
+        st.metric("Predicted CTR", "Not Available")
+        st.metric("Actual CTR", "Not Available")
 
-        available = 0
+        st.caption(
+            "CTR requires campaign-level impressions and click data. "
+            "No estimated or fabricated values are displayed."
+        )
 
-        for label, *keys in definitions:
+        impressions = read_metric(analysis, "Impressions")
+        clicks = read_metric(analysis, "Clicks")
 
-            value = read_metric(analysis, *keys)
+        if impressions is not None:
+            st.metric("Impressions", impressions)
 
-            st.metric(label, str(value) if value is not None else "--")
+        if clicks is not None:
+            st.metric("Clicks", clicks)
 
-            if value is not None:
-                available += 1
-
-        if available == 0:
-
-            st.info(
-                "CTR and engagement metrics are not available "
-                "in the current backend response."
-            )
+        if (
+            isinstance(impressions, (int, float))
+            and isinstance(clicks, (int, float))
+            and impressions > 0
+        ):
+            actual_ctr = (clicks / impressions) * 100
+            st.metric("Calculated CTR", f"{actual_ctr:.2f}%")
 
     st.markdown("---")
 
     st.markdown("### CTR Analysis Factors")
 
+    saliency = read_metric(analysis, "Average Saliency Score")
+    max_saliency = read_metric(analysis, "Maximum Saliency")
+    design_score = read_metric(analysis, "Updated Design Score")
+
+    metric_col1, metric_col2, metric_col3 = st.columns(3)
+
+    with metric_col1:
+        st.metric(
+            "Average Visual Saliency",
+            f"{saliency:.2f}" if isinstance(saliency, (int, float)) else "--",
+        )
+
+    with metric_col2:
+        st.metric(
+            "Maximum Visual Saliency",
+            f"{max_saliency:.2f}" if isinstance(max_saliency, (int, float)) else "--",
+        )
+
+    with metric_col3:
+        st.metric(
+            "Creative Design Score",
+            f"{design_score:.2f}" if isinstance(design_score, (int, float)) else "--",
+        )
+
     cols = st.columns(3)
 
     factors = [
-        ("Visual Attention", "Creative focal points and saliency."),
-        ("CTA Visibility", "Prominence and readability of action elements."),
-        ("Creative Quality", "Colour, contrast, brightness and resolution."),
+        (
+            "Visual Attention",
+            "Uses image saliency analysis to identify visually prominent regions.",
+        ),
+        (
+            "CTA Detection",
+            "Uses OCR keyword matching to identify recognized action phrases.",
+        ),
+        (
+            "Creative Quality",
+            "Evaluates brightness, contrast, resolution and colour diversity.",
+        ),
     ]
 
     for col, (title, description) in zip(cols, factors):
 
         with col:
-
             st.markdown(
                 f"""
                 <div class="quick-access-card">
@@ -1100,57 +1223,55 @@ def render_campaign_performance():
     render_page_intro(
         "CAMPAIGN ANALYTICS",
         "Campaign Performance",
-        "Monitor advertising campaign metrics and indicators.",
+        "Monitor advertising campaign metrics and performance indicators.",
     )
 
-    if not has_current_analysis():
+    st.markdown("### Campaign Performance Overview")
 
-        st.info("Analyze a creative from the Overview dashboard first.")
+    st.info(
+        "Campaign-level performance data is not available yet. "
+        "Upload campaign data or connect an advertising platform "
+        "to generate campaign reports."
+    )
 
-        if st.button("Go to Dashboard", key="campaign_dashboard"):
-            navigate("Overview")
+    st.markdown("---")
 
-        return
+    st.markdown("### Metrics Available for Campaign Reporting")
 
-    analysis = get_analysis_data()
-
-    definitions = [
-        ("Impressions", "Impressions"),
-        ("Clicks", "Clicks"),
-        ("Spend", "Spend", "Amount Spent"),
-        ("Conversions", "Conversions"),
-        ("CTR", "CTR", "Click Through Rate"),
-        ("ROAS", "ROAS", "Return On Ad Spend"),
+    metrics = [
+        ("Impressions", "Total number of times an advertisement is displayed."),
+        ("Clicks", "Total clicks received by an advertisement."),
+        ("Spend", "Total advertising expenditure."),
+        ("Conversions", "Number of completed desired actions."),
+        ("CTR", "Click-through rate calculated from clicks and impressions."),
+        ("ROAS", "Return on advertising spend."),
     ]
 
     columns = st.columns(3)
 
-    available = 0
-
-    for index, metric in enumerate(definitions):
-
-        label = metric[0]
-        value = read_metric(analysis, *metric[1:])
+    for index, (title, description) in enumerate(metrics):
 
         with columns[index % 3]:
 
-            st.metric(label, str(value) if value is not None else "--")
-
-        if value is not None:
-            available += 1
+            st.markdown(
+                f"""
+                <div class="quick-access-card">
+                    <h4>{title}</h4>
+                    <p>{description}</p>
+                </div>
+                """,
+                unsafe_allow_html=True,
+            )
 
     st.markdown("---")
 
-    if available == 0:
+    st.markdown("### Data Integration")
 
-        st.info(
-            "Campaign data is not available in the current backend response. "
-            "Campaign-level reporting requires campaign data or an ad platform integration."
-        )
-
-    else:
-
-        st.success(f"{available} campaign metric(s) found.")
+    st.caption(
+        "Supported next step: integrate campaign-level CSV data "
+        "or advertising platform exports to enable performance "
+        "comparison, trend analysis and ROAS reporting."
+    )
 
 
 # =========================================================
@@ -1206,54 +1327,90 @@ def render_explainable_ai():
 
     st.markdown("---")
 
-    st.markdown("### Explainability Data")
+    st.markdown("### Heuristic Score Breakdown")
 
-    shap_data = read_metric(
-        result, "SHAP Values", "SHAP", "Feature Importance", "Feature Importances"
+    brightness = read_metric(result, "Brightness Score")
+    contrast = read_metric(result, "Contrast Score")
+    resolution = read_metric(result, "Resolution Score")
+    colour_diversity = read_metric(
+        result, "Colour Diversity Score", "Color Diversity Score"
     )
 
-    if isinstance(shap_data, dict) and shap_data:
+    components = {
+        "Brightness": brightness,
+        "Contrast": contrast,
+        "Resolution": resolution,
+        "Colour Diversity": colour_diversity,
+    }
 
-        importance_df = pd.DataFrame(
-            list(shap_data.items()), columns=["Feature", "Importance"]
+    if all(
+        isinstance(value, (int, float)) and np.isfinite(value)
+        for value in components.values()
+    ):
+        contributions = {name: value * 0.25 for name, value in components.items()}
+
+        breakdown_df = pd.DataFrame(
+            {
+                "Component": list(components.keys()),
+                "Component Score": list(components.values()),
+                "Weighted Contribution": list(contributions.values()),
+            }
         )
 
-        importance_df["Importance"] = pd.to_numeric(
-            importance_df["Importance"], errors="coerce"
+        st.dataframe(breakdown_df.round(2), use_container_width=True, hide_index=True)
+
+        st.markdown("#### Score Contribution")
+
+        fig = go.Figure(
+            go.Bar(
+                x=breakdown_df["Weighted Contribution"],
+                y=breakdown_df["Component"],
+                orientation="h",
+                text=[
+                    f"{value:.2f}" for value in breakdown_df["Weighted Contribution"]
+                ],
+                textposition="outside",
+            )
         )
 
-        importance_df = importance_df.dropna()
+        fig.update_layout(
+            height=280,
+            margin=dict(l=20, r=50, t=15, b=35),
+            paper_bgcolor="rgba(0,0,0,0)",
+            plot_bgcolor="rgba(0,0,0,0)",
+            font=dict(color="#cbd5e1"),
+            xaxis=dict(
+                title="Weighted Contribution",
+                showgrid=True,
+                gridcolor="rgba(148,163,184,0.12)",
+                range=[0, 30],
+                tickangle=0,
+            ),
+            yaxis=dict(
+                autorange="reversed",
+                tickangle=0,
+                automargin=True,
+            ),
+            showlegend=False,
+        )
 
-        if not importance_df.empty:
-
-            importance_df = importance_df.sort_values("Importance", ascending=True)
-
-            fig = go.Figure(
-                go.Bar(
-                    x=importance_df["Importance"],
-                    y=importance_df["Feature"],
-                    orientation="h",
-                )
-            )
-
-            fig.update_layout(
-                height=400,
-                paper_bgcolor="rgba(0,0,0,0)",
-                plot_bgcolor="rgba(0,0,0,0)",
-                font=dict(color="#cbd5e1"),
-            )
-
-            st.plotly_chart(fig, use_container_width=True, key="xai_chart")
-
-        else:
-
-            st.info("No valid feature importance values found.")
-
-    else:
+        st.plotly_chart(
+            fig,
+            use_container_width=True,
+            config={"displayModeBar": False},
+            key="xai_contribution_chart",
+        )
 
         st.info(
-            "SHAP values or feature importance are not included "
-            "in the current backend response."
+            "Each component contributes 25% to the Updated Design Score. "
+            "This is a breakdown of the project's scoring formula, "
+            "not SHAP or a trained model explanation."
+        )
+
+    else:
+        st.warning(
+            "Complete component scores are not available "
+            "to generate the score breakdown."
         )
 
 
@@ -1286,6 +1443,7 @@ def render_batch_analysis():
     st.write(f"Selected files: {len(uploaded_files)}")
 
     st.write(f"Total size: {total_size / (1024 * 1024):.2f} MB")
+    st.caption("Supported formats: JPG, JPEG, PNG, WEBP · " "Maximum 10 MB per image.")
 
     if st.button("Start Batch Analysis", key="batch_start", type="primary"):
 
@@ -1398,6 +1556,14 @@ def generate_pdf_report(result):
     story.append(
         Paragraph("Advertisement Creative Analysis Report", styles["Heading2"])
     )
+    story.append(
+        Paragraph(
+            "Platform Version: Creative Intelligence AI v1.0",
+            styles["Normal"],
+        )
+    )
+
+    story.append(Spacer(1, 8))
 
     story.append(
         Paragraph(
@@ -1631,9 +1797,9 @@ def render_app():
 
     render_footer()
 
+    # =========================================================
+    # 19. RUN APPLICATION
+    # =========================================================
 
-# =========================================================
-# 19. RUN APPLICATION
-# =========================================================
 
 render_app()

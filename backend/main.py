@@ -88,7 +88,7 @@ def home():
         "application": "Creative Intelligence AI",
         "status": "running",
         "version": "1.0.0",
-        "message": "Backend is running successfully.",
+        "message": "Welcome to Creative Intelligence AI",
     }
 
 
@@ -141,7 +141,7 @@ async def upload_image(file: UploadFile = File(...)):
 
             raise HTTPException(
                 status_code=400,
-                detail="Image exceeds the maximum allowed size of 10 MB.",
+                detail="Image file is too large. Maximum allowed file size is 10 MB.",
             )
 
         # 4. Decode image using OpenCV
@@ -164,14 +164,14 @@ async def upload_image(file: UploadFile = File(...)):
 
             raise HTTPException(
                 status_code=400,
-                detail="Minimum image dimensions must be 100 x 100 pixels.",
+                detail="Image is too small. Minimum allowed dimensions are 100 x 100 pixels.",
             )
 
         if width > MAX_IMAGE_DIMENSION or height > MAX_IMAGE_DIMENSION:
 
             raise HTTPException(
                 status_code=400,
-                detail="Maximum image dimensions allowed are 6000 x 6000 pixels.",
+                detail="Image is too large. Maximum allowed dimensions are 6000 x 6000 pixels.",
             )
 
         logger.info(
