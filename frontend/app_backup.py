@@ -1,149 +1,248 @@
 import os
-import hashlib
 import io
+import json
+import mimetypes
 import requests
 import streamlit as st
 import pandas as pd
-import plotly.express as px
+import plotly.graph_objects as go
 
-from reportlab.lib import colors
-from reportlab.lib.pagesizes import A4
-from reportlab.lib.styles import getSampleStyleSheet
-from reportlab.lib.units import inch
-from reportlab.platypus import SimpleDocTemplate, Paragraph, Spacer, Table, TableStyle
+from pathlib import Path
+from datetime import datetime
 
-# ==========================================
+# =========================================================
 # PAGE CONFIGURATION
-# ==========================================
+# =========================================================
 
 st.set_page_config(
     page_title="Creative Intelligence AI",
-    page_icon="🎨",
+    page_icon="🧠",
     layout="wide",
-    initial_sidebar_state="expanded",
+    initial_sidebar_state="collapsed",
 )
 
+BASE_DIR = Path(__file__).resolve().parent
+CSS_PATH = BASE_DIR / "style.css"
 
-# ==========================================
-# LOAD CSS
-# ==========================================
-
-css_path = os.path.join(os.path.dirname(__file__), "style.css")
-
-if os.path.exists(css_path):
-    with open(css_path, "r", encoding="utf-8") as css_file:
-        st.markdown(f"<style>{css_file.read()}</style>", unsafe_allow_html=True)
-
-
-# ==========================================
-# BACKEND CONFIGURATION
-# ==========================================
-
-BACKEND_URL = os.getenv(
-    "BACKEND_URL", "https://creative-intelligence-ai-api.onrender.com"
+API_BASE_URL = os.getenv(
+    "API_BASE_URL", "https://creative-intelligence-ai-api.onrender.com"
 ).rstrip("/")
 
-API_URL = f"{BACKEND_URL}/upload-image"
+UPLOAD_ENDPOINT = f"{API_BASE_URL}/upload-image"
 
 
-# ==========================================
-# REUSABLE HELPERS
-# ==========================================
+# =========================================================
+# LOAD CSS
+# =========================================================
 
 
-def section_heading(eyebrow, heading, subtitle=None):
-    subtitle_html = f'<p class="ci-subtitle">{subtitle}</p>' if subtitle else ""
+def load_css():
+    if CSS_PATH.exists():
+        css = CSS_PATH.read_text(encoding="utf-8")
+        st.markdown(f"<style>{css}</style>", unsafe_allow_html=True)
+    else:
+        st.warning("style.css file not found in frontend folder.")
+
+
+load_css()
+
+
+# =========================================================
+# SESSION STATE
+# =========================================================
+
+if "analysis_result" not in st.session_state:
+    st.session_state.analysis_result = None
+
+if "uploaded_image_bytes" not in st.session_state:
+    st.session_state.uploaded_image_bytes = None
+
+if "uploaded_filename" not in st.session_state:
+    st.session_state.uploaded_filename = None
+
+if "analysis_error" not in st.session_state:
+    st.session_state.analysis_error = None
+
+
+# =========================================================
+# HELPER FUNCTIONS
+# =========================================================
+
+
+def safe_float(value, default=None):
+    try:
+        if value is None:
+            return default
+
+        if isinstance(value, str):
+            value = value.replace("%", "").replace(",", "").strip()
+
+        return float(value)
+    except (ValueError, TypeError):
+        return default
+
+
+def find_value(data, possible_names):
+    """
+    Recursively searches analysis response for a matching key.
+    """
+
+    if isinstance(data, dict):
+
+        for key, value in data.items():
+            if key.lower().replace(" ", "_") in possible_names:
+                return value
+
+        for value in data.values():
+            result = find_value(value, possible_names)
+
+            if result is not None:
+                return result
+
+    elif isinstance(data, list):
+
+        for item in data:
+            result = find_value(item, possible_names)
+
+            if result is not None:
+                return result
+
+    return None
+
+
+def display_metric(label, value, suffix="", description=None):
+
+    if value is None:
+        st.metric(label, "Not available")
+    else:
+        number = safe_float(value)
+
+        if number is not None:
+            if number.is_integer():
+                display_value = f"{int(number)}{suffix}"
+            else:
+                display_value = f"{number:.2f}{suffix}"
+        else:
+            display_value = f"{value}{suffix}"
+
+        st.metric(label, display_value)
+
+    if description:
+        st.caption(description)
+
+
+def flatten_dict(data, parent_key=""):
+    """
+    Converts nested analysis data into a flat dictionary.
+    """
+
+    items = {}
+
+    if isinstance(data, dict):
+
+        for key, value in data.items():
+
+            new_key = f"{parent_key}.{key}" if parent_key else key
+
+            if isinstance(value, dict):
+                items.update(flatten_dict(value, new_key))
+
+            elif isinstance(value, (list, tuple)):
+                items[new_key] = json.dumps(value, ensure_ascii=False)
+
+            else:
+                items[new_key] = value
+
+    else:
+        items[parent_key or "result"] = data
+
+    return items
+
+
+# =========================================================
+# BACKEND IMAGE ANALYSIS
+# =========================================================
+
+
+def analyze_image(uploaded_file):
+
+    try:
+
+        uploaded_file.seek(0)
+
+        filename = getattr(uploaded_file, "name", "uploaded_image.png")
+
+        content_type = (
+            getattr(uploaded_file, "type", None)
+            or mimetypes.guess_type(filename)[0]
+            or "image/png"
+        )
+
+        if hasattr(uploaded_file, "getvalue"):
+            image_bytes = uploaded_file.getvalue()
+        else:
+            image_bytes = uploaded_file.read()
+
+        if not image_bytes:
+            return None, "Uploaded image is empty."
+
+        if len(image_bytes) > 10 * 1024 * 1024:
+            return None, "Image size must be below 10 MB."
+
+        files = {"file": (filename, image_bytes, content_type)}
+
+        response = requests.post(UPLOAD_ENDPOINT, files=files, timeout=120)
+
+        if response.status_code != 200:
+            try:
+                error_data = response.json()
+                message = error_data.get("detail", response.text)
+            except Exception:
+                message = response.text
+
+            return None, f"Backend error: {message}"
+
+        result = response.json()
+
+        if not isinstance(result, dict):
+            return None, "Invalid response received from backend."
+
+        if result.get("success") is False:
+            return None, result.get("message", "Image analysis failed.")
+
+        return result, None
+
+    except requests.exceptions.Timeout:
+        return None, "Backend request timed out. Please try again."
+
+    except requests.exceptions.ConnectionError:
+        return None, "Cannot connect to backend. Please check the API."
+
+    except requests.exceptions.RequestException as error:
+        return None, f"Request error: {str(error)}"
+
+    except Exception as error:
+        return None, f"Unexpected error: {str(error)}"
+
+
+# =========================================================
+# HEADER
+# =========================================================
+
+
+def render_header():
 
     st.markdown(
-        f"""
-        <div class="ci-eyebrow">{eyebrow}</div>
-        <h1 class="ci-title">{heading}</h1>
-        {subtitle_html}
-        """,
-        unsafe_allow_html=True,
-    )
-
-
-def kpi_card(label, value, note):
-    st.markdown(
-        f"""
-        <div class="ci-kpi">
-            <div class="ci-kpi-label">{label}</div>
-            <div class="ci-kpi-value">{value}</div>
-            <div class="ci-kpi-note">{note}</div>
-        </div>
-        """,
-        unsafe_allow_html=True,
-    )
-
-
-def panel(eyebrow, heading, description):
-    st.markdown(
-        f"""
-        <div class="ci-panel">
-            <div class="ci-eyebrow">{eyebrow}</div>
-            <h3>{heading}</h3>
-            <p>{description}</p>
-        </div>
-        """,
-        unsafe_allow_html=True,
-    )
-
-
-def style_chart(fig):
-    fig.update_layout(
-        paper_bgcolor="#111832",
-        plot_bgcolor="#111832",
-        font=dict(color="#E9ECF8", family="Arial"),
-        title_font=dict(size=17, color="#FFFFFF"),
-        margin=dict(l=15, r=15, t=55, b=20),
-        xaxis=dict(gridcolor="#26304F", zerolinecolor="#26304F"),
-        yaxis=dict(gridcolor="#26304F", zerolinecolor="#26304F"),
-        legend=dict(bgcolor="rgba(0,0,0,0)"),
-    )
-    return fig
-
-
-def circular_score(score):
-    score_value = max(0, min(float(score), 100))
-    score_angle = score_value * 3.6
-
-    st.markdown(
-        f"""
-        <div style="
-            width:170px;
-            height:170px;
-            border-radius:50%;
-            background:conic-gradient(
-                #9b5cff {score_angle}deg,
-                #26304f {score_angle}deg 360deg
-            );
-            display:flex;
-            align-items:center;
-            justify-content:center;
-            margin:20px auto;
-            box-shadow:0 0 28px rgba(155,92,255,0.20);
-        ">
-            <div style="
-                width:140px;
-                height:140px;
-                border-radius:50%;
-                background:#111832;
-                display:flex;
-                flex-direction:column;
-                align-items:center;
-                justify-content:center;
-            ">
-                <div style="
-                    font-size:34px;
-                    font-weight:750;
-                    color:#ffffff;
-                ">{score_value:.1f}</div>
-                <div style="
-                    font-size:11px;
-                    color:#9ba8c7;
-                    letter-spacing:1px;
-                ">OUT OF 100</div>
+        """
+        <div class="ci-top-header">
+            <div class="ci-brand">
+                <div class="ci-brand-logo">🧠</div>
+                <div class="ci-brand-name">
+                    CREATIVE <span>INTELLIGENCE AI</span>
+                </div>
+            </div>
+            <div class="ci-header-tag">
+                AI POWERED CREATIVE ANALYTICS
             </div>
         </div>
         """,
@@ -151,929 +250,773 @@ def circular_score(score):
     )
 
 
-# ==========================================
-# PREMIUM HEADER
-# ==========================================
+render_header()
 
-header_left, header_right = st.columns([3, 1])
 
-with header_left:
+# =========================================================
+# TOP NAVIGATION
+# =========================================================
+
+PAGES = [
+    "Overview",
+    "Image Analysis",
+    "Saliency",
+    "CTA Analysis",
+    "CTR Analysis",
+    "Reports",
+]
+
+selected_page = st.radio(
+    "Navigation",
+    PAGES,
+    horizontal=True,
+    label_visibility="collapsed",
+    key="main_navigation",
+)
+
+st.markdown("---")
+
+
+# =========================================================
+# WELCOME SECTION
+# =========================================================
+
+
+def render_welcome():
+
     st.markdown(
         """
-        <div class="ci-eyebrow">
-            AI-POWERED CREATIVE ANALYTICS
+        <div class="ci-welcome">
+            <div class="ci-welcome-label">CREATIVE ANALYTICS PLATFORM</div>
+            <h1>Creative Intelligence Dashboard</h1>
+            <p>
+                Analyze advertising creatives, understand visual attention,
+                and explore campaign intelligence with AI.
+            </p>
         </div>
-        <h1 class="ci-title">
-            Creative Intelligence AI
-        </h1>
-        <p class="ci-subtitle">
-            Analyze. Understand. Optimize your advertisement creatives.
-        </p>
         """,
         unsafe_allow_html=True,
     )
 
-with header_right:
-    st.markdown(
-        """
-        <div style="text-align:right; padding-top:18px;">
-            <span style="
-                background:rgba(38,217,160,0.12);
-                color:#26d9a0;
-                padding:8px 14px;
-                border-radius:20px;
-                font-size:12px;
-                font-weight:600;">
-                ● AI PLATFORM ACTIVE
-            </span>
-        </div>
-        """,
-        unsafe_allow_html=True,
-    )
 
-st.divider()
+# =========================================================
+# KPI CARDS
+# =========================================================
 
 
-# ==========================================
-# SIDEBAR NAVIGATION
-# ==========================================
+def render_kpis():
 
-st.sidebar.markdown(
-    """
-    <div style="padding:12px 4px 22px 4px;">
-        <div style="font-size:30px; margin-bottom:8px;">
-            🧠
-        </div>
-        <div style="
-            font-size:20px;
-            font-weight:750;
-            color:#ffffff;">
-            Creative Intelligence
-        </div>
-        <div style="
-            font-size:11px;
-            letter-spacing:2px;
-            color:#9b8aff;
-            margin-top:5px;">
-            AI ANALYTICS PLATFORM
-        </div>
-    </div>
-    """,
-    unsafe_allow_html=True,
-)
+    result = st.session_state.analysis_result
 
-page = st.sidebar.radio(
-    "WORKSPACE",
-    [
-        "Overview",
-        "Creative Analysis",
-        "CTA Intelligence",
-        "CTR Intelligence",
-        "Campaign Performance",
-        "Explainable AI",
-        "Batch Analysis",
-        "Reports",
-    ],
-)
+    if not result:
+        image_status = "Waiting for image"
+        design_score = "—"
+        saliency_score = "—"
+        analysis_status = "Not analyzed"
 
-st.sidebar.divider()
-
-st.sidebar.markdown(
-    """
-    <div style="
-        padding:12px 4px;
-        color:#8290b5;
-        font-size:11px;">
-        VERSION 2.0<br>
-        <span style="color:#9b8aff;">
-            PREMIUM DARK EDITION
-        </span>
-    </div>
-    """,
-    unsafe_allow_html=True,
-)
-
-
-# ==========================================
-# OVERVIEW
-# ==========================================
-
-if page == "Overview":
-
-    result = st.session_state.get("analysis_result")
-    current_file_id = st.session_state.get("current_file_id")
-    result_file_id = st.session_state.get("analysis_result_file_id")
-
-    is_current_result = (
-        result is not None
-        and result_file_id is not None
-        and result_file_id == current_file_id
-    )
-
-    if is_current_result:
-        analysis = result.get("analysis", {})
-        design_score = analysis.get("Updated Design Score")
-        avg_saliency = analysis.get("Average Saliency Score")
-        filename = result.get("filename", "Advertisement")
-        uploaded_preview = st.session_state.get("analysis_image_bytes")
     else:
-        analysis = {}
-        design_score = None
-        avg_saliency = None
-        filename = None
-        uploaded_preview = None
 
-    section_heading(
-        "CREATIVE ANALYTICS / OVERVIEW",
-        "Dashboard Overview",
-        "Your creative intelligence workspace. Monitor visual quality "
-        "and explore advertisement insights.",
+        analysis = result.get("analysis", result)
+
+        score = find_value(
+            analysis, {"design_score", "overall_score", "creative_score"}
+        )
+
+        saliency = find_value(analysis, {"saliency_score", "visual_attention_score"})
+
+        design_score = (
+            f"{safe_float(score):.1f}" if safe_float(score) is not None else "—"
+        )
+
+        saliency_score = (
+            f"{safe_float(saliency):.1f}" if safe_float(saliency) is not None else "—"
+        )
+
+        image_status = "Image analyzed"
+        analysis_status = "Completed"
+
+    columns = st.columns(4)
+
+    cards = [
+        ("IMAGE STATUS", image_status, "🖼️", "ci-kpi-purple"),
+        ("DESIGN SCORE", design_score, "✦", "ci-kpi-blue"),
+        ("SALIENCY SCORE", saliency_score, "◉", "ci-kpi-pink"),
+        ("ANALYSIS STATUS", analysis_status, "✓", "ci-kpi-teal"),
+    ]
+
+    for column, card in zip(columns, cards):
+
+        label, value, icon, css_class = card
+
+        with column:
+
+            st.markdown(
+                f"""
+                <div class="ci-dashboard-kpi {css_class}">
+                    <div class="ci-kpi-icon">{icon}</div>
+                    <div class="ci-kpi-label">{label}</div>
+                    <div class="ci-kpi-value">{value}</div>
+                </div>
+                """,
+                unsafe_allow_html=True,
+            )
+
+
+# =========================================================
+# IMAGE UPLOAD
+# =========================================================
+
+
+def render_upload_section():
+
+    st.markdown("## Analyze Your Creative")
+    st.caption("Upload an advertisement image to start AI-powered creative analysis.")
+
+    uploaded_file = st.file_uploader(
+        "Upload advertisement",
+        type=["jpg", "jpeg", "png", "webp"],
+        accept_multiple_files=False,
+        key=f"creative_image_uploader_{selected_page}",
     )
 
-    st.write("")
+    if uploaded_file is not None:
 
-    # KPI CARDS
-    k1, k2, k3, k4 = st.columns(4)
+        st.image(uploaded_file, caption=uploaded_file.name, use_container_width=True)
 
-    with k1:
-        value = f"{design_score:.2f}/100" if design_score is not None else "—"
-        kpi_card("LATEST DESIGN SCORE", value, "Computer Vision analysis")
+        if st.button("✦ Analyze Creative", type="primary", use_container_width=True):
 
-    with k2:
-        value = f"{avg_saliency:.2f}" if avg_saliency is not None else "—"
-        kpi_card("AVERAGE SALIENCY", value, "Visual attention metric")
+            with st.spinner("Analyzing your creative... Please wait."):
 
-    with k3:
-        kpi_card("CLICK-THROUGH RATE", "—", "Campaign data not connected")
+                result, error = analyze_image(uploaded_file)
 
-    with k4:
-        kpi_card("CAMPAIGN SPEND", "—", "Campaign data not connected")
+            if error:
 
-    st.write("")
+                st.session_state.analysis_error = error
+                st.session_state.analysis_result = None
 
-    # MAIN DASHBOARD
-    left, right = st.columns([1.45, 1])
+                st.error(error)
+
+            else:
+
+                st.session_state.analysis_result = result
+                st.session_state.analysis_error = None
+                st.session_state.uploaded_image_bytes = uploaded_file.getvalue()
+                st.session_state.uploaded_filename = uploaded_file.name
+
+                st.success("Image analysis completed successfully.")
+
+                st.rerun()
+
+
+# =========================================================
+# ANALYSIS DATA
+# =========================================================
+
+
+def get_analysis_data():
+
+    result = st.session_state.analysis_result
+
+    if not result:
+        return None
+
+    return result.get("analysis", result)
+
+
+# =========================================================
+# IMAGE ANALYSIS PAGE
+# =========================================================
+
+
+def render_image_analysis():
+
+    st.markdown("## Image Analysis")
+    st.caption("Visual and creative quality analysis of your advertisement.")
+
+    analysis = get_analysis_data()
+
+    if not analysis:
+
+        st.info("Upload an advertisement image to view its analysis.")
+
+        render_upload_section()
+        return
+
+    left, right = st.columns([1.05, 1])
 
     with left:
 
-        st.markdown(
-            '<div class="ci-panel-title">' "Latest Creative Analysis</div>",
-            unsafe_allow_html=True,
-        )
+        st.markdown("### Uploaded Advertisement")
 
-        if is_current_result:
+        if st.session_state.uploaded_image_bytes:
 
-            image_col, score_col = st.columns([1, 1])
-
-            with image_col:
-                st.markdown(f"**{filename}**")
-                st.caption("Recently analyzed advertisement")
-
-                if uploaded_preview:
-                    st.image(uploaded_preview, use_container_width=True)
-
-            with score_col:
-                st.markdown("**DESIGN QUALITY SCORE**")
-
-                if design_score is not None:
-                    circular_score(design_score)
-                else:
-                    st.info("Design score unavailable.")
-
-            st.markdown("**Visual Quality Metrics**")
-
-            metric_cols = st.columns(3)
-
-            metric_names = ["Brightness", "Contrast", "Resolution"]
-
-            metric_keys = ["Brightness Score", "Contrast Score", "Resolution Score"]
-
-            for col, label, key in zip(metric_cols, metric_names, metric_keys):
-                value = analysis.get(key)
-
-                col.metric(label, f"{value:.2f}" if value is not None else "—")
+            st.image(st.session_state.uploaded_image_bytes, use_container_width=True)
 
         else:
 
-            st.info(
-                "No current advertisement analysis is available. "
-                "Open Creative Analysis to upload and analyze an image."
-            )
+            st.info("Image preview is unavailable.")
 
-            panel(
-                "GET STARTED",
-                "Bring your creative into focus.",
-                "Upload an advertisement to explore design quality, "
-                "visual attention and image characteristics.",
-            )
+        if st.session_state.uploaded_filename:
+            st.caption(st.session_state.uploaded_filename)
 
     with right:
 
-        st.markdown(
-            '<div class="ci-panel-title">' "Platform Intelligence</div>",
-            unsafe_allow_html=True,
+        st.markdown("### Creative Quality")
+
+        score = find_value(
+            analysis, {"design_score", "overall_score", "creative_score"}
         )
 
-        panel(
-            "COMPUTER VISION",
-            "Creative Quality",
-            "Evaluate brightness, contrast, resolution, colour diversity "
-            "and design characteristics.",
-        )
+        score_value = safe_float(score)
 
-        panel(
-            "VISUAL ATTENTION",
-            "Saliency Intelligence",
-            "Explore algorithmic visual saliency metrics to understand "
-            "image attention characteristics.",
-        )
+        if score_value is not None:
 
-        panel(
-            "MACHINE LEARNING",
-            "Predictive Analytics",
-            "Explore the project's machine learning and explainability "
-            "capabilities.",
-        )
-
-    st.write("")
-
-    panel(
-        "CAMPAIGN PERFORMANCE",
-        "Performance analytics integration",
-        "Clicks, impressions, CTR, conversions and campaign spend "
-        "require historical campaign data. These metrics will become "
-        "available after data integration.",
-    )
-
-
-# ==========================================
-# CREATIVE ANALYSIS
-# ==========================================
-
-elif page == "Creative Analysis":
-
-    section_heading(
-        "CREATIVE ANALYTICS / ANALYSIS",
-        "Creative Analysis",
-        "Upload an advertisement to evaluate its visual design quality.",
-    )
-
-    uploaded_file = st.file_uploader(
-        "Upload Advertisement", type=["jpg", "jpeg", "png", "webp"]
-    )
-
-    # FILE IDENTIFICATION
-    if uploaded_file is not None:
-
-        uploaded_bytes = uploaded_file.getvalue()
-        current_file_id = hashlib.sha256(uploaded_bytes).hexdigest()
-
-        if st.session_state.get("current_file_id") != current_file_id:
-
-            st.session_state["current_file_id"] = current_file_id
-            st.session_state.pop("analysis_result", None)
-            st.session_state.pop("analysis_result_file_id", None)
-            st.session_state.pop("analysis_image_bytes", None)
-
-    else:
-
-        st.session_state.pop("current_file_id", None)
-        st.session_state.pop("analysis_result", None)
-        st.session_state.pop("analysis_result_file_id", None)
-        st.session_state.pop("analysis_image_bytes", None)
-
-    if uploaded_file is not None:
-
-        preview_col, upload_col = st.columns([1, 1])
-
-        with preview_col:
-            st.image(
-                uploaded_bytes,
-                caption="Uploaded Advertisement",
-                use_container_width=True,
+            st.markdown(
+                f"""
+                <div class="ci-score-card">
+                    <div class="ci-score-number">{score_value:.1f}</div>
+                    <div class="ci-score-label">DESIGN SCORE</div>
+                </div>
+                """,
+                unsafe_allow_html=True,
             )
 
-        with upload_col:
-            panel("IMAGE UPLOAD", "Ready for analysis", f"File: {uploaded_file.name}")
+        else:
 
-            st.caption("Supported formats: JPG, JPEG, PNG and WEBP")
+            st.info("Design score is not available in the backend response.")
 
-            if st.button(
-                "Analyze Advertisement", type="primary", use_container_width=True
-            ):
-
-                with st.spinner("Analyzing advertisement with Computer Vision..."):
-
-                    try:
-
-                        files = {
-                            "file": (
-                                uploaded_file.name,
-                                uploaded_bytes,
-                                uploaded_file.type,
-                            )
-                        }
-
-                        response = requests.post(API_URL, files=files, timeout=120)
-
-                        if response.status_code == 200:
-
-                            result = response.json()
-
-                            st.session_state["analysis_result"] = result
-
-                            st.session_state["analysis_image_bytes"] = uploaded_bytes
-
-                            st.session_state["analysis_result_file_id"] = (
-                                current_file_id
-                            )
-
-                            st.success("Advertisement analyzed successfully!")
-
-                            st.rerun()
-
-                        else:
-
-                            try:
-                                error_message = response.json().get(
-                                    "detail", "Something went wrong."
-                                )
-                            except ValueError:
-                                error_message = "Invalid backend response."
-
-                            st.error(error_message)
-
-                    except requests.exceptions.ConnectionError:
-
-                        st.error(
-                            "Backend connection failed. "
-                            "Please check the backend service."
-                        )
-
-                    except requests.exceptions.Timeout:
-
-                        st.error("Analysis timed out. Please try again.")
-
-                    except requests.exceptions.RequestException as error:
-
-                        st.error(f"API request failed: {error}")
-
-                    except ValueError:
-
-                        st.error("The backend returned an invalid response.")
-
-    # ======================================
-    # ANALYSIS RESULTS
-    # ======================================
-
-    is_current_result = "analysis_result" in st.session_state and st.session_state.get(
-        "analysis_result_file_id"
-    ) == st.session_state.get("current_file_id")
-
-    if is_current_result:
-
-        result = st.session_state["analysis_result"]
-        analysis = result.get("analysis", {})
-
-        st.divider()
-
-        section_heading(
-            "COMPUTER VISION / RESULTS",
-            "Design Intelligence Dashboard",
-            "Visual quality metrics and image attention characteristics.",
-        )
-
-        # DESIGN QUALITY SCORES
-        st.markdown(
-            '<div class="ci-panel-title">' "Design Quality Scores</div>",
-            unsafe_allow_html=True,
-        )
-
-        score_items = [
-            ("Brightness Score", "Brightness"),
-            ("Contrast Score", "Contrast"),
-            ("Resolution Score", "Resolution"),
-            ("Design Score", "Design"),
-            ("Colour Diversity Score", "Colour Diversity"),
-            ("Updated Design Score", "Updated Design"),
+        quality_items = [
+            ("Brightness", {"brightness", "brightness_score"}),
+            ("Contrast", {"contrast", "contrast_score"}),
+            ("Color Diversity", {"color_diversity", "color_score"}),
+            ("Sharpness", {"sharpness", "sharpness_score"}),
         ]
 
-        score_columns = st.columns(3)
+        st.markdown("### Visual Quality Indicators")
 
-        for index, (key, label) in enumerate(score_items):
+        for label, keys in quality_items:
 
-            value = analysis.get(key)
+            value = find_value(analysis, keys)
+            number = safe_float(value)
 
-            with score_columns[index % 3]:
-                st.metric(label, f"{value:.2f}" if value is not None else "—")
+            if number is not None:
 
-        st.divider()
+                st.write(f"**{label}** · {number:.2f}")
 
-        # SALIENCY
-        st.markdown(
-            '<div class="ci-panel-title">' "Visual Attention Analysis</div>",
-            unsafe_allow_html=True,
-        )
+                normalized = max(0.0, min(number, 100.0))
 
-        saliency_items = [
-            ("Average Saliency Score", "Average Saliency"),
-            ("Maximum Saliency", "Maximum Saliency"),
-            ("Minimum Saliency", "Minimum Saliency"),
-        ]
+                st.progress(int(normalized))
 
-        saliency_cols = st.columns(3)
+            else:
 
-        for col, (key, label) in zip(saliency_cols, saliency_items):
-            value = analysis.get(key)
+                st.write(f"**{label}** · Not available")
 
-            col.metric(label, f"{value:.4f}" if value is not None else "—")
+    st.markdown("---")
 
-        saliency_values = {
-            "Saliency Metric": [
-                "Average Saliency",
-                "Maximum Saliency",
-                "Minimum Saliency",
-            ],
-            "Value": [
-                analysis.get("Average Saliency Score", 0),
-                analysis.get("Maximum Saliency", 0),
-                analysis.get("Minimum Saliency", 0),
-            ],
-        }
+    st.markdown("### Technical Image Information")
 
-        saliency_data = pd.DataFrame(saliency_values)
+    technical_columns = st.columns(4)
 
-        saliency_fig = px.bar(
-            saliency_data,
-            x="Saliency Metric",
-            y="Value",
-            title="Visual Attention Statistics",
-            text_auto=".4f",
-        )
+    metadata = st.session_state.analysis_result or {}
 
-        st.plotly_chart(style_chart(saliency_fig), use_container_width=True)
+    technical_values = [
+        (
+            "Filename",
+            metadata.get("filename", st.session_state.uploaded_filename or "—"),
+        ),
+        ("File Size", metadata.get("file_size", "—")),
+        ("Width", metadata.get("width", "—")),
+        ("Height", metadata.get("height", "—")),
+    ]
 
-        st.caption(
-            "Saliency values represent algorithmic visual saliency, "
-            "not measured human eye-tracking."
-        )
+    for column, (label, value) in zip(technical_columns, technical_values):
 
-        st.divider()
+        with column:
+            st.metric(label, str(value))
 
-        # IMAGE INFORMATION
-        st.markdown(
-            '<div class="ci-panel-title">' "Image Information</div>",
-            unsafe_allow_html=True,
-        )
 
-        info1, info2, info3 = st.columns(3)
+# =========================================================
+# SALIENCY ANALYSIS PAGE
+# =========================================================
 
-        info1.metric("Image Width", f"{result.get('image_width', '—')} px")
 
-        info2.metric("Image Height", f"{result.get('image_height', '—')} px")
+def render_saliency():
 
-        info3.metric("File Size", f"{result.get('file_size', '—')} bytes")
+    st.markdown("## Saliency Analysis")
 
-        st.caption(f"Filename: {result.get('filename', 'Unknown')}")
+    st.caption("Understand which areas of your advertisement attract visual attention.")
 
-        st.divider()
+    analysis = get_analysis_data()
 
-        # DESIGN SCORE CHART
-        st.markdown(
-            '<div class="ci-panel-title">' "Design Score Visualization</div>",
-            unsafe_allow_html=True,
-        )
+    if not analysis:
 
-        score_data = pd.DataFrame(
-            {
-                "Metric": [
-                    "Brightness",
-                    "Contrast",
-                    "Resolution",
-                    "Design",
-                    "Colour Diversity",
-                    "Updated Design",
-                ],
-                "Score": [
-                    analysis.get("Brightness Score", 0),
-                    analysis.get("Contrast Score", 0),
-                    analysis.get("Resolution Score", 0),
-                    analysis.get("Design Score", 0),
-                    analysis.get("Colour Diversity Score", 0),
-                    analysis.get("Updated Design Score", 0),
-                ],
-            }
-        )
+        st.info("Analyze an image first to view saliency results.")
+        return
 
-        fig = px.bar(
-            score_data,
-            x="Metric",
-            y="Score",
-            title="Advertisement Design Intelligence Scores",
-            range_y=[0, 100],
-            text_auto=".2f",
-        )
+    score = find_value(analysis, {"saliency_score", "visual_attention_score"})
 
-        fig.update_traces(marker_color="#8957ff", textposition="outside")
+    attention = find_value(analysis, {"attention_map", "saliency_map", "heatmap"})
 
-        st.plotly_chart(style_chart(fig), use_container_width=True)
+    left, right = st.columns([1, 1])
 
-        st.divider()
+    with left:
 
-        # COLOUR DIVERSITY
-        st.markdown(
-            '<div class="ci-panel-title">' "Colour Diversity Analysis</div>",
-            unsafe_allow_html=True,
-        )
+        st.markdown("### Visual Attention Score")
 
-        colour_score = analysis.get("Colour Diversity Score", 0)
+        if score is not None:
 
-        colour_data = pd.DataFrame(
-            {
-                "Category": ["Colour Diversity", "Remaining Score"],
-                "Value": [colour_score, max(0, 100 - colour_score)],
-            }
-        )
-
-        colour_fig = px.pie(
-            colour_data,
-            names="Category",
-            values="Value",
-            title="Colour Diversity Score Distribution",
-            hole=0.60,
-        )
-
-        st.plotly_chart(style_chart(colour_fig), use_container_width=True)
-
-        st.divider()
-
-        # ANALYSIS SUMMARY
-        section_heading(
-            "AI INSIGHTS",
-            "Advertisement Analysis Summary",
-            "Interpretation of the current Computer Vision analysis.",
-        )
-
-        design_score = analysis.get("Updated Design Score", 0)
-
-        brightness = analysis.get("Brightness Score", 0)
-        contrast = analysis.get("Contrast Score", 0)
-        diversity = analysis.get("Colour Diversity Score", 0)
-
-        circular_score(design_score)
-
-        if design_score >= 80:
-
-            st.success(
-                "The advertisement has a high score under the "
-                "current design scoring method."
+            display_metric(
+                "Saliency Score",
+                score,
+                description="Value returned by the image analysis backend.",
             )
 
-        elif design_score >= 60:
+        else:
+
+            st.info("Saliency score is not available.")
+
+    with right:
+
+        st.markdown("### Attention Map")
+
+        if isinstance(attention, str) and attention.startswith("data:image"):
+
+            st.markdown(f'<img src="{attention}" width="100%">', unsafe_allow_html=True)
+
+        elif isinstance(attention, str) and attention.startswith("http"):
+
+            st.image(attention, use_container_width=True)
+
+        else:
 
             st.info(
-                "The advertisement has a moderate score under the "
-                "current design scoring method."
+                "A saliency heatmap will appear here when the backend "
+                "returns an image or image URL."
             )
 
+    st.markdown("---")
+
+    st.markdown("### Saliency Analysis Details")
+
+    st.json(analysis, expanded=False)
+
+
+# =========================================================
+# CTA ANALYSIS PAGE
+# =========================================================
+
+
+def render_cta():
+
+    st.markdown("## CTA Intelligence")
+
+    st.caption("Analyze call-to-action elements and their placement in your creative.")
+
+    analysis = get_analysis_data()
+
+    if not analysis:
+
+        st.info("Analyze an image first to view CTA analysis.")
+        return
+
+    cta_text = find_value(analysis, {"cta_text", "call_to_action", "detected_cta"})
+
+    cta_score = find_value(
+        analysis, {"cta_score", "cta_effectiveness", "cta_effectiveness_score"}
+    )
+
+    cta_position = find_value(analysis, {"cta_position", "button_position"})
+
+    cta_detection = find_value(analysis, {"cta_detected", "has_cta"})
+
+    columns = st.columns(3)
+
+    with columns[0]:
+        st.markdown("### Detected CTA")
+
+        if cta_text is not None:
+            st.write(str(cta_text))
+        elif cta_detection is not None:
+            st.write("Detected" if cta_detection else "Not detected")
         else:
+            st.info("CTA detection data unavailable.")
 
-            st.warning(
-                "The advertisement has a lower score under the "
-                "current design scoring method."
-            )
+    with columns[1]:
+        st.markdown("### CTA Score")
 
-        st.markdown("**Visual observations**")
-
-        observations = []
-
-        if brightness < 50:
-            observations.append("The image has relatively low brightness.")
-        elif brightness > 80:
-            observations.append("The image has relatively high brightness.")
+        if cta_score is not None:
+            display_metric("CTA Score", cta_score)
         else:
-            observations.append("Brightness falls in the middle range.")
+            st.info("No CTA score returned by backend.")
 
-        if contrast < 50:
-            observations.append("The image has relatively low contrast.")
+    with columns[2]:
+        st.markdown("### CTA Placement")
+
+        if cta_position is not None:
+            st.write(str(cta_position))
         else:
-            observations.append("The image has relatively high contrast.")
+            st.info("CTA placement data unavailable.")
 
-        observations.append(f"Colour diversity score: {diversity:.2f}/100.")
+    st.markdown("---")
 
-        for observation in observations:
-            st.write(f"- {observation}")
-
-        st.caption(
-            "These are heuristic observations based on image statistics. "
-            "They do not guarantee real-world advertising performance "
-            "or conversion predictions."
-        )
-
-        # ==================================
-        # REPORT DATA
-        # ==================================
-
-        report_data = {
-            "Filename": result.get("filename", ""),
-            "Image Width": result.get("image_width", ""),
-            "Image Height": result.get("image_height", ""),
-            "File Size": result.get("file_size", ""),
-            **analysis,
-        }
-
-        report_df = pd.DataFrame([report_data])
-
-        # ==================================
-        # CSV AND PDF REPORTS
-        # ==================================
-
-        st.divider()
-
-        section_heading(
-            "EXPORT CENTER",
-            "Download Analysis Reports",
-            "Export the current advertisement analysis.",
-        )
-
-        csv_report = report_df.to_csv(index=False).encode("utf-8")
-
-        download_col1, download_col2 = st.columns(2)
-
-        with download_col1:
-
-            st.download_button(
-                label="Download CSV Report",
-                data=csv_report,
-                file_name="creative_intelligence_report.csv",
-                mime="text/csv",
-                use_container_width=True,
-            )
-
-        # PDF REPORT
-        pdf_buffer = io.BytesIO()
-
-        pdf_doc = SimpleDocTemplate(
-            pdf_buffer,
-            pagesize=A4,
-            rightMargin=0.6 * inch,
-            leftMargin=0.6 * inch,
-            topMargin=0.6 * inch,
-            bottomMargin=0.6 * inch,
-        )
-
-        styles = getSampleStyleSheet()
-        story = []
-
-        story.append(Paragraph("Creative Intelligence AI", styles["Title"]))
-
-        story.append(
-            Paragraph("Advertisement Design Analysis Report", styles["Heading2"])
-        )
-
-        story.append(Spacer(1, 20))
-
-        story.append(
-            Paragraph(f"Filename: {result.get('filename', '')}", styles["Normal"])
-        )
-
-        story.append(
-            Paragraph(
-                f"Image Dimensions: "
-                f"{result.get('image_width', '')} x "
-                f"{result.get('image_height', '')} pixels",
-                styles["Normal"],
-            )
-        )
-
-        story.append(Spacer(1, 20))
-
-        story.append(Paragraph("Design Intelligence Metrics", styles["Heading2"]))
-
-        table_data = [["Metric", "Score"]]
-
-        for metric, value in analysis.items():
-
-            try:
-                formatted_value = f"{float(value):.4f}"
-            except (TypeError, ValueError):
-                formatted_value = str(value)
-
-            table_data.append([str(metric), formatted_value])
-
-        metrics_table = Table(table_data, colWidths=[3.5 * inch, 2 * inch])
-
-        metrics_table.setStyle(
-            TableStyle(
-                [
-                    ("BACKGROUND", (0, 0), (-1, 0), colors.HexColor("#243B53")),
-                    ("TEXTCOLOR", (0, 0), (-1, 0), colors.white),
-                    ("GRID", (0, 0), (-1, -1), 0.5, colors.grey),
-                    ("PADDING", (0, 0), (-1, -1), 8),
-                    ("ALIGN", (1, 1), (1, -1), "CENTER"),
-                ]
-            )
-        )
-
-        story.append(metrics_table)
-        story.append(Spacer(1, 20))
-
-        story.append(Paragraph("Overall Updated Design Score", styles["Heading2"]))
-
-        story.append(Paragraph(f"{design_score:.2f}/100", styles["Title"]))
-
-        story.append(Spacer(1, 15))
-
-        story.append(
-            Paragraph(
-                "Note: Scores are based on the project's current "
-                "heuristic computer vision analysis. They do not "
-                "guarantee real-world advertising performance.",
-                styles["Italic"],
-            )
-        )
-
-        pdf_doc.build(story)
-        pdf_report = pdf_buffer.getvalue()
-
-        with download_col2:
-
-            st.download_button(
-                label="Download PDF Report",
-                data=pdf_report,
-                file_name="creative_intelligence_report.pdf",
-                mime="application/pdf",
-                use_container_width=True,
-            )
+    st.markdown("### CTA Analysis Response")
+    st.json(analysis, expanded=False)
 
 
-# ==========================================
-# CTA INTELLIGENCE
-# ==========================================
+# =========================================================
+# CTR ANALYSIS PAGE
+# =========================================================
 
-elif page == "CTA Intelligence":
 
-    section_heading(
-        "CREATIVE ANALYTICS / CTA",
-        "CTA Intelligence",
-        "Understand the call-to-action elements in your advertisements.",
+def render_ctr():
+
+    st.markdown("## CTR Intelligence")
+
+    st.caption("Explore click-through-rate metrics returned by the analysis backend.")
+
+    analysis = get_analysis_data()
+
+    if not analysis:
+
+        st.info("Analyze an image first to view CTR intelligence.")
+        return
+
+    ctr = find_value(analysis, {"ctr", "predicted_ctr", "click_through_rate"})
+
+    ctr_score = find_value(
+        analysis, {"ctr_score", "click_potential", "click_potential_score"}
     )
 
-    panel(
-        "PLANNED CAPABILITY",
-        "CTA Text Detection",
-        "Identify and extract call-to-action text from advertisement "
-        "creatives using OCR.",
-    )
+    clicks = find_value(analysis, {"clicks", "predicted_clicks"})
 
-    panel(
-        "PLANNED CAPABILITY",
-        "CTA Visibility",
-        "Evaluate CTA visibility, placement and visual prominence.",
-    )
+    impressions = find_value(analysis, {"impressions", "predicted_impressions"})
 
-    st.info(
-        "CTA detection and classification are planned for a future "
-        "development phase. No CTA performance score is currently "
-        "being generated."
-    )
+    columns = st.columns(4)
 
+    with columns[0]:
+        display_metric("CTR", ctr, suffix="%")
 
-# ==========================================
-# CTR INTELLIGENCE
-# ==========================================
+    with columns[1]:
+        display_metric("CTR Score", ctr_score)
 
-elif page == "CTR Intelligence":
+    with columns[2]:
+        display_metric("Clicks", clicks)
 
-    section_heading(
-        "CAMPAIGN ANALYTICS / CTR",
-        "CTR Intelligence",
-        "Explore click-through rate analytics and campaign insights.",
-    )
+    with columns[3]:
+        display_metric("Impressions", impressions)
 
-    panel(
-        "DATA REQUIREMENT",
-        "Historical Campaign Data",
-        "Actual CTR calculation requires clicks and impressions. "
-        "CTR prediction requires suitable historical campaign data.",
-    )
+    st.markdown("---")
 
-    st.info(
-        "CTR is not currently calculated or predicted by the deployed "
-        "dashboard. No CTR value is being fabricated."
-    )
+    st.markdown("### CTR Analysis Details")
 
-
-# ==========================================
-# CAMPAIGN PERFORMANCE
-# ==========================================
-
-elif page == "Campaign Performance":
-
-    section_heading(
-        "CAMPAIGN ANALYTICS",
-        "Campaign Performance",
-        "A workspace for campaign-level advertising insights.",
-    )
-
-    panel(
-        "INTEGRATION REQUIRED",
-        "Campaign Metrics",
-        "Campaign spend, impressions, clicks, conversions and "
-        "performance trends will be available after historical "
-        "campaign data integration.",
-    )
-
-    st.info(
-        "Campaign performance analytics are not yet connected "
-        "to a live campaign data source."
-    )
-
-
-# ==========================================
-# EXPLAINABLE AI
-# ==========================================
-
-elif page == "Explainable AI":
-
-    section_heading(
-        "MODEL INTELLIGENCE",
-        "Explainable AI",
-        "Understand how machine learning models generate predictions.",
-    )
-
-    panel(
-        "MODEL INTERPRETABILITY",
-        "SHAP Analysis",
-        "The project's existing SHAP workflow can explain feature "
-        "contributions to machine learning predictions.",
-    )
-
-    st.info(
-        "The existing SHAP analysis is available in the project's "
-        "ML analysis workflow. Full dashboard integration is a "
-        "subsequent development task."
-    )
-
-
-# ==========================================
-# BATCH ANALYSIS
-# ==========================================
-
-elif page == "Batch Analysis":
-
-    section_heading(
-        "CREATIVE ANALYTICS / BATCH",
-        "Batch Analysis",
-        "Analyze multiple advertisement creatives in one workflow.",
-    )
-
-    panel(
-        "BATCH PROCESSING",
-        "Multiple Creative Analysis",
-        "The project includes a batch Computer Vision analysis "
-        "workflow. Dashboard integration and interactive batch "
-        "upload are planned for a subsequent phase.",
-    )
-
-    st.info(
-        "Use the existing project batch analysis workflow for "
-        "current batch processing."
-    )
-
-
-# ==========================================
-# REPORTS
-# ==========================================
-
-elif page == "Reports":
-
-    section_heading(
-        "EXPORT CENTER",
-        "Reports",
-        "Access reports generated from advertisement analysis.",
-    )
-
-    is_current_result = "analysis_result" in st.session_state and st.session_state.get(
-        "analysis_result_file_id"
-    ) == st.session_state.get("current_file_id")
-
-    if is_current_result:
-
-        result = st.session_state["analysis_result"]
-
-        st.success("An advertisement analysis is available.")
-
-        st.write(f"**Filename:** {result.get('filename', 'Unknown')}")
-
+    if ctr is None and ctr_score is None:
         st.info(
-            "Open Creative Analysis to access the CSV and PDF "
-            "download options for this analysis."
+            "CTR prediction is not currently available in the backend response. "
+            "No estimated or dummy CTR value is being displayed."
         )
+
+    st.json(analysis, expanded=False)
+
+
+# =========================================================
+# PERFORMANCE OVERVIEW
+# =========================================================
+
+
+def render_performance():
+
+    st.markdown("## Performance Overview")
+
+    analysis = get_analysis_data()
+
+    if not analysis:
+
+        st.info("Upload and analyze an image to explore performance data.")
+        return
+
+    ctr = find_value(analysis, {"ctr", "predicted_ctr", "click_through_rate"})
+
+    score = find_value(analysis, {"design_score", "overall_score", "creative_score"})
+
+    saliency = find_value(analysis, {"saliency_score", "visual_attention_score"})
+
+    metric_data = {
+        "Design Score": safe_float(score),
+        "Saliency Score": safe_float(saliency),
+        "CTR": safe_float(ctr),
+    }
+
+    available = {key: value for key, value in metric_data.items() if value is not None}
+
+    if not available:
+
+        st.info("Performance chart requires numerical metrics from the backend.")
+        return
+
+    figure = go.Figure()
+
+    figure.add_trace(
+        go.Bar(
+            x=list(available.keys()),
+            y=list(available.values()),
+            text=[f"{value:.2f}" for value in available.values()],
+            textposition="outside",
+            marker=dict(
+                color=["#8b5cf6", "#3b82f6", "#ec4899"][: len(available)],
+                line=dict(width=0),
+            ),
+        )
+    )
+
+    figure.update_layout(
+        height=340,
+        template="plotly_dark",
+        paper_bgcolor="rgba(0,0,0,0)",
+        plot_bgcolor="rgba(0,0,0,0)",
+        margin=dict(l=20, r=20, t=30, b=20),
+        yaxis_title="Score / Value",
+        showlegend=False,
+    )
+
+    st.plotly_chart(figure, use_container_width=True)
+
+
+# =========================================================
+# OPTIMIZATION INSIGHTS
+# =========================================================
+
+
+def render_optimization():
+
+    st.markdown("## Optimization Insights")
+
+    analysis = get_analysis_data()
+
+    if not analysis:
+
+        st.info("Analyze an image to explore optimization insights.")
+        return
+
+    insights = find_value(
+        analysis,
+        {"recommendations", "optimization_insights", "suggestions", "improvements"},
+    )
+
+    if isinstance(insights, list):
+
+        for index, item in enumerate(insights, start=1):
+
+            st.markdown(
+                f"""
+                <div class="ci-insight-item">
+                    <strong>Insight {index}</strong><br>
+                    {str(item)}
+                </div>
+                """,
+                unsafe_allow_html=True,
+            )
+
+    elif isinstance(insights, str):
+
+        st.write(insights)
+
+    elif isinstance(insights, dict):
+
+        for key, value in insights.items():
+
+            st.markdown(f"**{key.replace('_', ' ').title()}**")
+            st.write(value)
 
     else:
 
         st.info(
-            "No current analysis report is available. "
-            "Upload and analyze an advertisement first."
+            "Optimization recommendations are not available "
+            "in the current backend response."
         )
+
+
+# =========================================================
+# REPORTS PAGE
+# =========================================================
+
+
+def render_reports():
+
+    st.markdown("## Reports & Export Center")
+
+    st.caption("Download your creative analysis results for documentation and review.")
+
+    result = st.session_state.analysis_result
+
+    if not result:
+
+        st.info("Complete an image analysis before generating a report.")
+        return
+
+    analysis = result.get("analysis", result)
+
+    st.markdown("### Report Information")
+
+    st.write(
+        f"**Filename:** {result.get('filename', st.session_state.uploaded_filename or '—')}"
+    )
+
+    st.write(f"**Generated:** {datetime.now().strftime('%d %B %Y, %I:%M %p')}")
+
+    flat_data = flatten_dict(result)
+
+    report_df = pd.DataFrame(list(flat_data.items()), columns=["Metric", "Value"])
+
+    st.markdown("### Analysis Report Preview")
+
+    st.dataframe(report_df, use_container_width=True, hide_index=True)
+
+    json_report = json.dumps(result, indent=4, ensure_ascii=False, default=str)
+
+    csv_report = report_df.to_csv(index=False).encode("utf-8")
+
+    col1, col2 = st.columns(2)
+
+    with col1:
+
+        st.download_button(
+            label="⬇ Download JSON Report",
+            data=json_report,
+            file_name="creative_intelligence_report.json",
+            mime="application/json",
+            use_container_width=True,
+        )
+
+    with col2:
+
+        st.download_button(
+            label="⬇ Download CSV Report",
+            data=csv_report,
+            file_name="creative_intelligence_report.csv",
+            mime="text/csv",
+            use_container_width=True,
+        )
+
+    st.markdown("---")
+
+    st.markdown("### Original Advertisement")
+
+    if st.session_state.uploaded_image_bytes:
+
+        st.download_button(
+            "⬇ Download Original Image",
+            data=st.session_state.uploaded_image_bytes,
+            file_name=st.session_state.uploaded_filename or "advertisement.png",
+            mime="application/octet-stream",
+        )
+
+
+# =========================================================
+# OVERVIEW PAGE
+# =========================================================
+
+
+def render_overview():
+
+    render_welcome()
+
+    render_kpis()
+
+    st.markdown("---")
+
+    render_upload_section()
+
+    st.markdown("---")
+
+    if st.session_state.analysis_result:
+
+        render_image_analysis()
+
+        st.markdown("---")
+
+        render_performance()
+
+        st.markdown("---")
+
+        render_optimization()
+
+    else:
+
+        st.markdown("## Platform Modules")
+
+        columns = st.columns(3)
+
+        modules = [
+            ("🖼️", "Image Analysis", "Creative quality and visual metrics."),
+            ("◉", "Saliency Analysis", "Visual attention and heatmap analysis."),
+            ("🎯", "CTA Intelligence", "Call-to-action detection and analysis."),
+            ("📈", "CTR Intelligence", "Click-through-rate metrics."),
+            ("📊", "Performance", "Creative performance overview."),
+            ("📄", "Reports", "Export analysis results."),
+        ]
+
+        for index, module in enumerate(modules):
+
+            with columns[index % 3]:
+
+                icon, title, description = module
+
+                st.markdown(
+                    f"""
+                    <div class="ci-module-card">
+                        <div class="ci-module-icon">{icon}</div>
+                        <h4>{title}</h4>
+                        <p>{description}</p>
+                    </div>
+                    """,
+                    unsafe_allow_html=True,
+                )
+
+
+# =========================================================
+# PAGE ROUTER
+# =========================================================
+
+if selected_page == "Overview":
+
+    render_overview()
+
+elif selected_page == "Image Analysis":
+
+    render_image_analysis()
+
+    st.markdown("---")
+
+    render_upload_section()
+
+elif selected_page == "Saliency":
+
+    render_saliency()
+
+elif selected_page == "CTA Analysis":
+
+    render_cta()
+
+elif selected_page == "CTR Analysis":
+
+    render_ctr()
+
+elif selected_page == "Reports":
+
+    render_reports()
+
+
+# =========================================================
+# FOOTER
+# =========================================================
+
+st.markdown(
+    """
+    <div class="ci-footer">
+        <div>CREATIVE INTELLIGENCE AI</div>
+        <p>AI-Powered Advertisement Analysis & Design Intelligence</p>
+        <span>Version 1.0 · Built with Streamlit & FastAPI</span>
+    </div>
+    """,
+    unsafe_allow_html=True,
+)

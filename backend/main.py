@@ -1,12 +1,24 @@
+import logging
+from typing import Any
+
 import cv2
 import numpy as np
 
 from fastapi import FastAPI, UploadFile, File, HTTPException
 from src.features.computer_vision import analyze_advertisement
 
-# =========================================================
-# APPLICATION CONFIGURATION
-# =========================================================
+# ---------------------------------------------------------
+# LOGGING
+# ---------------------------------------------------------
+
+logging.basicConfig(level=logging.INFO)
+
+logger = logging.getLogger("creative-intelligence-ai")
+
+
+# ---------------------------------------------------------
+# FASTAPI APPLICATION
+# ---------------------------------------------------------
 
 app = FastAPI(
     title="Creative Intelligence AI",
@@ -14,55 +26,75 @@ app = FastAPI(
     version="1.0.0",
 )
 
+
+# ---------------------------------------------------------
+# CONFIGURATION
+# ---------------------------------------------------------
+
 MAX_FILE_SIZE = 10 * 1024 * 1024  # 10 MB
 
-ALLOWED_IMAGE_TYPES = {"image/jpeg", "image/jpg", "image/png", "image/webp"}
+MIN_IMAGE_DIMENSION = 100
+MAX_IMAGE_DIMENSION = 6000
+
+ALLOWED_TYPES = {
+    "image/jpeg",
+    "image/png",
+    "image/webp",
+}
 
 
-# =========================================================
-# IMAGE FORMAT VALIDATION
-# =========================================================
+# ---------------------------------------------------------
+# NUMPY TO JSON CONVERTER
+# ---------------------------------------------------------
 
 
-def detect_image_format(contents: bytes):
+def make_json_safe(value: Any) -> Any:
 
-    # JPEG / JPG
-    if contents.startswith(b"\xff\xd8\xff"):
-        return "image/jpeg"
+    if isinstance(value, dict):
+        return {str(key): make_json_safe(val) for key, val in value.items()}
 
-    # PNG
-    if contents.startswith(b"\x89PNG\r\n\x1a\n"):
-        return "image/png"
+    if isinstance(value, (list, tuple)):
+        return [make_json_safe(item) for item in value]
 
-    # WEBP
-    if (
-        len(contents) >= 12
-        and contents.startswith(b"RIFF")
-        and contents[8:12] == b"WEBP"
-    ):
-        return "image/webp"
+    if isinstance(value, np.ndarray):
+        return make_json_safe(value.tolist())
 
-    return None
+    if isinstance(value, np.generic):
+        return make_json_safe(value.item())
+
+    if isinstance(value, float):
+        if not np.isfinite(value):
+            return None
+        return float(value)
+
+    if isinstance(value, int):
+        return int(value)
+
+    if isinstance(value, (str, bool)) or value is None:
+        return value
+
+    return str(value)
 
 
-# =========================================================
+# ---------------------------------------------------------
 # HOME ROUTE
-# =========================================================
+# ---------------------------------------------------------
 
 
 @app.get("/")
 def home():
 
     return {
-        "message": "Welcome to Creative Intelligence AI!",
-        "status": "Backend is running successfully",
+        "application": "Creative Intelligence AI",
+        "status": "running",
         "version": "1.0.0",
+        "message": "Backend is running successfully.",
     }
 
 
-# =========================================================
+# ---------------------------------------------------------
 # HEALTH CHECK
-# =========================================================
+# ---------------------------------------------------------
 
 
 @app.get("/health")
@@ -71,109 +103,140 @@ def health_check():
     return {
         "status": "healthy",
         "application": "Creative Intelligence AI",
-        "message": "All systems operational",
+        "message": "Backend is operational.",
     }
 
 
-# =========================================================
-# IMAGE UPLOAD AND ANALYSIS API
-# =========================================================
+# ---------------------------------------------------------
+# IMAGE ANALYSIS ENDPOINT
+# ---------------------------------------------------------
 
 
 @app.post("/upload-image")
 async def upload_image(file: UploadFile = File(...)):
 
-    # -----------------------------------------------------
-    # 1. Read uploaded image
-    # -----------------------------------------------------
-
-    contents = await file.read()
-
-    if not contents:
-        raise HTTPException(status_code=400, detail="Uploaded image is empty.")
-
-    # -----------------------------------------------------
-    # 2. File size validation
-    # -----------------------------------------------------
-
-    if len(contents) > MAX_FILE_SIZE:
-        raise HTTPException(
-            status_code=400,
-            detail="Image file is too large. Maximum allowed file size is 10 MB.",
-        )
-
-    # -----------------------------------------------------
-    # 3. Actual image format detection
-    # -----------------------------------------------------
-
-    detected_type = detect_image_format(contents)
-
-    if detected_type not in ALLOWED_IMAGE_TYPES:
-        raise HTTPException(
-            status_code=400, detail="Only valid JPG, PNG and WEBP images are allowed."
-        )
-
-    # -----------------------------------------------------
-    # 4. Image decoding
-    # -----------------------------------------------------
-
-    image_array = np.frombuffer(contents, dtype=np.uint8)
-
-    image = cv2.imdecode(image_array, cv2.IMREAD_COLOR)
-
-    if image is None:
-        raise HTTPException(status_code=400, detail="Invalid or corrupted image file.")
-
-    # -----------------------------------------------------
-    # 5. Image dimension validation
-    # -----------------------------------------------------
-
-    height, width = image.shape[:2]
-
-    if width < 100 or height < 100:
-        raise HTTPException(
-            status_code=400,
-            detail="Image is too small. Minimum allowed dimensions are 100 x 100 pixels.",
-        )
-
-    if width > 6000 or height > 6000:
-        raise HTTPException(
-            status_code=400,
-            detail="Image is too large. Maximum allowed dimensions are 6000 x 6000 pixels.",
-        )
-
-    # -----------------------------------------------------
-    # 6. Advertisement analysis
-    # -----------------------------------------------------
+    logger.info("Image upload request received.")
 
     try:
 
+        # 1. Validate content type
+
+        if file.content_type not in ALLOWED_TYPES:
+
+            raise HTTPException(
+                status_code=400, detail="Only JPG, PNG and WEBP images are allowed."
+            )
+
+        # 2. Read uploaded image
+
+        contents = await file.read()
+
+        if not contents:
+
+            raise HTTPException(status_code=400, detail="Uploaded image is empty.")
+
+        # 3. Validate file size
+
+        if len(contents) > MAX_FILE_SIZE:
+
+            raise HTTPException(
+                status_code=400,
+                detail="Image exceeds the maximum allowed size of 10 MB.",
+            )
+
+        # 4. Decode image using OpenCV
+
+        image_array = np.frombuffer(contents, dtype=np.uint8)
+
+        image = cv2.imdecode(image_array, cv2.IMREAD_COLOR)
+
+        if image is None:
+
+            raise HTTPException(
+                status_code=400, detail="Invalid or corrupted image file."
+            )
+
+        # 5. Validate image dimensions
+
+        height, width = image.shape[:2]
+
+        if width < MIN_IMAGE_DIMENSION or height < MIN_IMAGE_DIMENSION:
+
+            raise HTTPException(
+                status_code=400,
+                detail="Minimum image dimensions must be 100 x 100 pixels.",
+            )
+
+        if width > MAX_IMAGE_DIMENSION or height > MAX_IMAGE_DIMENSION:
+
+            raise HTTPException(
+                status_code=400,
+                detail="Maximum image dimensions allowed are 6000 x 6000 pixels.",
+            )
+
+        logger.info(
+            "Image validated: %s | Dimensions: %s x %s", file.filename, width, height
+        )
+
+        # 6. Run actual advertisement analysis
+
+        logger.info("Starting advertisement analysis...")
+
         analysis_results = analyze_advertisement(image)
 
+        if analysis_results is None:
+
+            raise RuntimeError("analyze_advertisement returned an empty result.")
+
+        if not isinstance(analysis_results, dict):
+
+            raise RuntimeError(
+                "Analysis function must return a dictionary. "
+                f"Received: {type(analysis_results).__name__}"
+            )
+
+        # 7. Convert NumPy values into JSON-compatible values
+
+        analysis_results = make_json_safe(analysis_results)
+
+        logger.info("Advertisement analysis completed successfully.")
+
+        # 8. Return response to frontend
+
+        return {
+            "success": True,
+            "filename": file.filename,
+            "content_type": file.content_type,
+            "file_size": len(contents),
+            "image_width": width,
+            "image_height": height,
+            "validation": "Image is valid",
+            "analysis": analysis_results,
+            "message": "Image uploaded and analyzed successfully!",
+        }
+
+    except HTTPException:
+        raise
+
     except Exception as error:
+
+        logger.exception("Advertisement analysis failed.")
 
         raise HTTPException(
             status_code=500, detail=f"Image analysis failed: {str(error)}"
         )
 
-    # -----------------------------------------------------
-    # 7. API response
-    # -----------------------------------------------------
+    finally:
 
-    return {
-        "filename": file.filename,
-        "content_type": detected_type,
-        "file_size": len(contents),
-        "image_width": width,
-        "image_height": height,
-        "validation": "Image is valid",
-        "analysis": analysis_results,
-        "message": "Image uploaded and analyzed successfully!",
-    }
+        await file.close()
 
 
-# =========================================================
-# APPLICATION INITIALIZATION
-# =========================================================
+# ---------------------------------------------------------
+# STARTUP MESSAGE
+# ---------------------------------------------------------
 
-print("Creative Intelligence AI Backend Initialized!")
+
+@app.on_event("startup")
+async def startup_event():
+
+    logger.info("Creative Intelligence AI Backend Initialized Successfully.")
