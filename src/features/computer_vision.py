@@ -51,6 +51,12 @@ def detect_cta(image):
         "get offer",
         "claim offer",
         "limited offer",
+        "free delivery",
+        "order online",
+        "place order",
+        "pickup orders",
+        "20% off",
+        "get offer",
     ]
 
     try:
@@ -104,12 +110,17 @@ def detect_cta(image):
         ocr_confidence = sum(confidences) / len(confidences) if confidences else 0.0
 
         normalized_text = re.sub(r"\s+", " ", extracted_text.lower()).strip()
+        logger.info("NORMALIZED OCR TEXT: %s", normalized_text)
 
-        detected_ctas = [
-            keyword
-            for keyword in cta_keywords
-            if re.search(r"\b" + re.escape(keyword) + r"\b", normalized_text)
-        ]
+        detected_ctas = []
+
+        for keyword in cta_keywords:
+            pattern = (
+                r"\b" + r"\s+".join(re.escape(word) for word in keyword.split()) + r"\b"
+            )
+
+            if re.search(pattern, normalized_text):
+                detected_ctas.append(keyword)
 
         logger.info(
             "CTA OCR completed. Text: %s | CTAs: %s",

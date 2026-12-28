@@ -885,7 +885,6 @@ def render_overview():
     if has_current_analysis():
 
         analysis = get_analysis_data()
-
         st.markdown("---")
         st.markdown("## Analysis Results")
         st.caption(f"Completed analysis for: {st.session_state.uploaded_filename}")
@@ -1033,8 +1032,6 @@ def render_cta_intelligence():
         cta_count = read_metric(analysis, "CTA Count")
         ocr_confidence = read_metric(analysis, "OCR Confidence")
         extracted_text = analysis.get(
-            st.write("OCR VALUE:", repr(extracted_text))
-            st.write("OCR TYPE:", type(extracted_text).__name__)
             "OCR Extracted Text"
         ) or st.session_state.analysis_result.get("analysis", {}).get(
             "OCR Extracted Text", ""
@@ -1073,18 +1070,18 @@ def render_cta_intelligence():
             )
 
     st.markdown("---")
-
     st.markdown("### OCR Text Recognition")
 
-    if extracted_text and str(extracted_text).strip():
+    ocr_text = analysis.get("OCR Extracted Text", "")
 
+    if ocr_text:
         st.text_area(
             "Text recognized from advertisement",
-            value=str(extracted_text),
-            height=130,
+            value=ocr_text,
+            height=180,
             disabled=True,
+            key="cta_ocr_text",
         )
-
     else:
         st.warning("OCR could not extract readable text from this creative.")
 
