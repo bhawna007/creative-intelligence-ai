@@ -1,80 +1,120 @@
 # Creative Intelligence AI
 
-## AI-Powered Advertisement Performance & Design Intelligence Platform
+### AI-Powered Advertisement Performance & Design Intelligence Platform
 
-Creative Intelligence AI is an applied AI/ML project that combines Computer Vision, Machine Learning, and Explainable AI concepts to analyze advertisement creatives and estimate campaign conversions.
+An applied AI/ML platform combining **Computer Vision, Machine Learning, and Explainable AI** to analyze advertisement creatives and generate data-driven visual and campaign insights.
 
-The platform provides visual design analysis, algorithmic saliency insights, and campaign conversion estimation through an interactive Streamlit dashboard supported by a FastAPI backend.
+Creative Intelligence AI bridges creative design evaluation and advertising analytics through an interactive dashboard powered by Streamlit and FastAPI.
 
-It aims to bridge the gap between creative design evaluation and data-driven advertising insights.
+[![Live Demo](https://img.shields.io/badge/Live%20Demo-Streamlit-FF4B4B?style=for-the-badge&logo=streamlit&logoColor=white)](https://creative-intelligence-ai-dsbpqz2wa954fncxdibq7d.streamlit.app/)
+[![Backend API](https://img.shields.io/badge/Backend-FastAPI-009688?style=for-the-badge&logo=fastapi&logoColor=white)](https://creative-intelligence-ai-api.onrender.com)
+[![Python](https://img.shields.io/badge/Python-3.x-3776AB?style=for-the-badge&logo=python&logoColor=white)](https://www.python.org/)
 
 ---
 
-## 🚀 Live Demo
+## 🚀 Live Application
 
-**Live Application:**  
-https://creative-intelligence-ai-dsbpqz2wa954fncxdibq7d.streamlit.app/
+| Resource | Link |
+|---|---|
+| Live Dashboard | [Open Application](https://creative-intelligence-ai-dsbpqz2wa954fncxdibq7d.streamlit.app/) |
+| Backend API | [FastAPI Server](https://creative-intelligence-ai-api.onrender.com) |
+| API Health Check | [Check Backend Status](https://creative-intelligence-ai-api.onrender.com/health) |
+| API Documentation | [Interactive API Docs](https://creative-intelligence-ai-api.onrender.com/docs) |
+| GitHub Repository | [View Source Code](https://github.com/bhawna007/creative-intelligence-ai) |
 
-**Backend API:**  
-https://creative-intelligence-ai-api.onrender.com
+---
 
-**API Health Check:**  
-https://creative-intelligence-ai-api.onrender.com/health
+## 📸 Application Screenshots
 
-**GitHub Repository:**  
-https://github.com/bhawna007/creative-intelligence-ai
+### 1. Dashboard Overview
+
+![Creative Intelligence AI Overview](assets/screenshots/overview.png)
+
+### 2. CTA Intelligence
+
+![CTA Intelligence](assets/screenshots/cta-intelligence.png)
+
+### 3. CTR Intelligence
+
+![CTR Intelligence](assets/screenshots/ctr-intelligence.png)
+
+### 4. Campaign Performance
+
+![Campaign Performance](assets/screenshots/campaign-performance.png)
+
+### 5. Explainable AI
+
+![Explainable AI](assets/screenshots/explainable-ai.png)
+
+### 6. Batch Analysis
+
+![Batch Analysis](assets/screenshots/batch-analysis.png)
+
+### 7. Reports
+
+![Reports](assets/screenshots/reports.png)
 
 ---
 
 ## ✨ Key Features
 
-### 1. Advertisement Image Analysis
+### 1. Advertisement Creative Analysis
 - Upload advertisement creatives in JPG, JPEG, PNG, and WEBP formats.
-- Analyze visual properties of uploaded images.
+- Analyze visual properties of uploaded advertisements.
 - Generate structured creative analysis results.
 
-### 2. Computer Vision Analysis
-- Brightness analysis.
-- Contrast evaluation.
+### 2. Computer Vision Intelligence
+- Brightness and contrast analysis.
 - Image resolution assessment.
 - Colour diversity measurement.
 - Heuristic-based design scoring.
+- Visual property extraction using OpenCV.
 
 ### 3. Visual Saliency Analysis
 - Algorithmic saliency detection using OpenCV.
 - Average, maximum, and minimum saliency measurements.
-- Identify visually prominent regions in advertisement creatives.
+- Identification of visually prominent regions in advertisement creatives.
 
-### 4. Machine Learning
+### 4. CTA Intelligence
+- OCR-based advertisement text extraction.
+- CTA keyword and phrase detection.
+- CTA count and evaluation insights.
+- Text-based creative analysis.
+
+### 5. CTR Intelligence
+- Dedicated CTR intelligence dashboard.
+- CTR-related metric exploration.
+- Visualization of available performance indicators.
+
+*Note: A trained CTR prediction model and connected live campaign CTR data are not currently implemented.*
+
+### 6. Machine Learning
 - Random Forest Regression pipeline.
 - Campaign conversion estimation.
 - Model evaluation using MAE, RMSE, and R².
 - Campaign-related feature analysis.
 
-### 5. Explainable AI
-- SHAP-based feature contribution analysis is available in the ML analysis workflow.
-- Helps interpret how input features influence model predictions.
-- Full interactive SHAP dashboard integration is planned.
+### 7. Explainable AI
+- SHAP-based feature contribution analysis in the ML workflow.
+- Interpretation of feature influence on model predictions.
+- Foundation for interactive model explainability.
 
-### 6. Interactive Dashboard
-- Premium dark-themed Streamlit interface.
-- Overview and creative analysis sections.
-- CTA and CTR intelligence sections.
-- Campaign performance exploration.
-- Explainable AI and batch analysis sections.
-- Interactive Plotly visualizations.
+### 8. Campaign Performance
+- Campaign performance dashboard.
+- Advertising metric exploration.
+- Structured presentation of campaign-related indicators.
 
-### 7. Batch Analysis
+*Note: Live advertising platform integration is not currently available.*
+
+### 9. Batch Analysis & Reporting
 - Batch Computer Vision analysis workflow.
 - Structured analysis of multiple advertisement creatives.
+- CSV and PDF report export capabilities.
 
-### 8. Report Generation
-- Export advertisement analysis results.
-- Download reports in CSV and PDF formats.
-
-### 9. REST API
+### 10. Interactive Dashboard & REST API
+- Premium dark-themed Streamlit dashboard.
+- Interactive Plotly visualizations.
 - FastAPI-powered backend.
-- Advertisement image upload endpoint.
 - Image validation and error handling.
 - Backend health monitoring.
 
@@ -84,11 +124,12 @@ https://github.com/bhawna007/creative-intelligence-ai
 
 | Category | Technologies |
 |---|---|
-| Programming Language | Python |
+| Programming | Python |
 | Data Analysis | Pandas, NumPy |
 | Machine Learning | Scikit-learn, Random Forest |
 | Explainable AI | SHAP |
 | Computer Vision | OpenCV |
+| OCR | OCR-based text extraction |
 | Backend | FastAPI, Uvicorn |
 | Frontend | Streamlit |
 | Visualization | Plotly, Matplotlib, Seaborn |
@@ -110,6 +151,16 @@ Creative-Intelligence-AI/
 ├── frontend/
 │   ├── app.py
 │   └── style.css
+│
+├── assets/
+│   └── screenshots/
+│       ├── overview.png
+│       ├── cta-intelligence.png
+│       ├── ctr-intelligence.png
+│       ├── campaign-performance.png
+│       ├── explainable-ai.png
+│       ├── batch-analysis.png
+│       └── reports.png
 │
 ├── data/
 │   ├── raw/
@@ -137,7 +188,8 @@ Creative-Intelligence-AI/
 ├── requirements.txt
 ├── requirements-backend.txt
 ├── requirements-frontend.txt
-│
+├── Dockerfile
+├── render.yaml
 └── README.md
 ```
 
@@ -192,7 +244,7 @@ The project uses a **Random Forest Regressor** to estimate `Total_Conversion` us
 | RMSE | 2.029 |
 | R² Score | 0.782 |
 
-These results are based on a single train-test split using a relatively small dataset. They are experimental results and should not be interpreted as guaranteed real-world model performance.
+These are experimental results obtained from a single train-test split on a relatively small dataset. They should not be interpreted as guaranteed real-world model performance.
 
 ---
 
@@ -200,12 +252,11 @@ These results are based on a single train-test split using a relatively small da
 
 The Machine Learning experiments use the **Clicks Conversion Tracking** dataset.
 
-**Dataset Source:**  
-[Kaggle – Clicks Conversion Tracking](https://www.kaggle.com/datasets/loveall/clicks-conversion-tracking)
+**Dataset Source:** [Kaggle – Clicks Conversion Tracking](https://www.kaggle.com/datasets/loveall/clicks-conversion-tracking)
 
-The model estimates campaign conversions from campaign-related input features.
+The model estimates campaign conversions using campaign-related input features.
 
-**Important:** This project does not currently implement a trained CTR prediction model. Conversion estimation and visual creative analysis are separate analytical capabilities.
+**Important distinction:** Conversion estimation and visual creative analysis are separate analytical capabilities. The project does not currently implement a trained CTR prediction model.
 
 ---
 
@@ -245,7 +296,7 @@ python -m pip install -r requirements.txt
 
 The application requires two separate terminal sessions.
 
-### Terminal 1 — Start FastAPI Backend
+### Terminal 1 — FastAPI Backend
 
 ```bash
 python -m uvicorn backend.main:app --reload
@@ -263,7 +314,7 @@ API Documentation:
 http://127.0.0.1:8000/docs
 ```
 
-### Terminal 2 — Start Streamlit Frontend
+### Terminal 2 — Streamlit Frontend
 
 ```bash
 python -m streamlit run frontend/app.py
@@ -285,7 +336,7 @@ Run the test suite:
 python -m pytest -v
 ```
 
-### Current Test Coverage
+### Verified Test Coverage
 
 - Root endpoint validation.
 - Backend health check.
@@ -312,13 +363,14 @@ python -m pytest -v
 
 ## ⚠️ Methodological Notes & Limitations
 
-- Design scores are heuristic indicators and are not scientifically validated measures of advertising effectiveness.
+- Design scores are heuristic indicators, not scientifically validated measures of advertising effectiveness.
 - Saliency analysis uses an algorithmic approach and does not represent actual human eye-tracking measurements.
 - SHAP explains model feature contributions but does not establish causal relationships.
 - Conversion estimates depend on the training dataset and available campaign features.
 - The model has not been validated as a production-grade advertising prediction system.
-- CTR, campaign spend, and other live advertising metrics require appropriate connected campaign data.
-- Model evaluation results may vary across different datasets and train-test splits.
+- A trained CTR prediction model is not currently implemented.
+- Live campaign metrics require connected advertising platform data.
+- Model evaluation results may vary across datasets and train-test splits.
 
 ---
 
@@ -327,6 +379,8 @@ python -m pytest -v
 - Integrate interactive SHAP visualizations directly into the dashboard.
 - Add cross-validation and stronger model evaluation.
 - Expand and diversify advertisement datasets.
+- Develop a dedicated CTR prediction model.
+- Integrate advertising platform APIs for live campaign metrics.
 - Improve batch analysis and reporting workflows.
 - Explore advanced visual feature extraction.
 - Introduce persistent analysis history.
@@ -341,8 +395,7 @@ python -m pytest -v
 
 AI/ML Engineer | Machine Learning | Computer Vision | Applied AI
 
-**GitHub:**  
-https://github.com/bhawna007
+**GitHub:** [bhawna007](https://github.com/bhawna007)
 
 ---
 
