@@ -1018,6 +1018,11 @@ def render_cta_intelligence():
         return
 
     analysis = get_analysis_data()
+    st.write("DEBUG ANALYSIS DATA:")
+    st.json(st.session_state.analysis_result)
+
+    st.write("DEBUG EXTRACTED TEXT:")
+    st.write(read_metric(analysis, "OCR Extracted Text"))
 
     image_col, data_col = st.columns(2, gap="large")
 
