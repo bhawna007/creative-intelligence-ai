@@ -1018,11 +1018,6 @@ def render_cta_intelligence():
         return
 
     analysis = get_analysis_data()
-    st.write("DEBUG ANALYSIS DATA:")
-    st.json(st.session_state.analysis_result)
-
-    st.write("DEBUG EXTRACTED TEXT:")
-    st.write(read_metric(analysis, "OCR Extracted Text"))
 
     image_col, data_col = st.columns(2, gap="large")
 
@@ -1037,7 +1032,12 @@ def render_cta_intelligence():
         cta_text = read_metric(analysis, "CTA Text")
         cta_count = read_metric(analysis, "CTA Count")
         ocr_confidence = read_metric(analysis, "OCR Confidence")
-        extracted_text = read_metric(analysis, "OCR Extracted Text")
+        extracted_text = analysis.get(
+            "OCR Extracted Text"
+        ) or st.session_state.analysis_result.get("analysis", {}).get(
+            "OCR Extracted Text", ""
+        )
+
         cta_error = read_metric(analysis, "CTA Error")
 
         if cta_error:
