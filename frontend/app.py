@@ -1033,6 +1033,8 @@ def render_cta_intelligence():
         cta_count = read_metric(analysis, "CTA Count")
         ocr_confidence = read_metric(analysis, "OCR Confidence")
         extracted_text = analysis.get(
+            st.write("OCR VALUE:", repr(extracted_text))
+            st.write("OCR TYPE:", type(extracted_text).__name__)
             "OCR Extracted Text"
         ) or st.session_state.analysis_result.get("analysis", {}).get(
             "OCR Extracted Text", ""
